@@ -113,14 +113,16 @@ jobs:
 
           TARGET_IPA="${IPA_NAME:-}"
           if [ -z "$TARGET_IPA" ] || [ ! -f "$TARGET_IPA" ]; then
-            TARGET_IPA="$(ls -t *.ipa 2>/dev/null | head -n 1 || true)"
+            TARGET_IPA="$(find . -maxdepth 3 -name "*.ipa" -type f -print0 2>/dev/null | xargs -0 ls -t 2>/dev/null | head -n 1 || true)"
           fi
 
           if [ -z "$TARGET_IPA" ] || [ ! -f "$TARGET_IPA" ]; then
-            echo "::error::Yamalanacak .ipa dosyasi bulunamadi!"
+            echo "::error::Yamalanacak .ipa dosyasi bulunamadi! Mevcut .ipa dosyalari:"
+            find . -name "*.ipa" 2>/dev/null || true
             exit 1
           fi
 
+          echo "Yamalanacak IPA bulundu: $TARGET_IPA"
           rm -rf ipa_work FBPNotifyBridge.dylib
           mkdir -p ipa_work
           curl -fsSL "$DYLIB_URL" -o FBPNotifyBridge.dylib
@@ -139,10 +141,8 @@ jobs:
             MAIN_BIN="$(find "$APP_DIR" -maxdepth 1 -type f -perm +111 | head -n 1)"
           fi
 
-          # Ana dylib'i .app içine kopyala
           cp FBPNotifyBridge.dylib "$APP_DIR/FBPNotifyBridge.dylib"
 
-          # Enjeksiyon aracını kontrol et (örnek: optool veya yolotool)
           if command -v optool >/dev/null 2>&1; then
             optool install -c load -p "@executable_path/FBPNotifyBridge.dylib" -t "$MAIN_BIN"
             for ext in "$APP_DIR"/PlugIns/*.appex; do
@@ -155,7 +155,7 @@ jobs:
               fi
             done
           else
-            echo "::error::Mach-O dylib enjeksiyon araci (optool vb.) bulunamadi; kullanimdaki enjeksiyon komutunu buraya ekleyin."
+            echo "::error::Mach-O dylib enjeksiyon araci (optool vb.) bulunamadi!"
             exit 1
           fi
 
