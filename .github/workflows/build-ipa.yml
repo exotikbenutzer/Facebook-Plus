@@ -139,10 +139,10 @@ jobs:
           file FBPNotifyBridge.dylib | grep -qi "Mach-O"
 
           ipapatch \
-            -i "$TARGET_IPA" \
-            -o patched_input.ipa \
-            -f FBPNotifyBridge.dylib \
-            --inject-all-extensions
+            --input "$TARGET_IPA" \
+            --output patched_input.ipa \
+            --dylib FBPNotifyBridge.dylib \
+            --noconfirm
 
           test -s patched_input.ipa
           echo "IPA_NAME=patched_input.ipa" >> "$GITHUB_ENV"
