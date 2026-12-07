@@ -16,7 +16,14 @@ on:
         default: ""
         required: true
         type: string
+     
+      display_name:
+        description: "Display Name"
+        default: "Facebook"
+        required: true
+        type: string
 
+ 
       bundle_id:
         description: "Bundle identifier (leave blank to keep 'com.facebook.Facebook')"
         default: ""
@@ -97,17 +104,267 @@ jobs:
           echo "Release assets:"
           ls -1 packages/*.ipa packages/*.deb
 
-      - name: Publish draft release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.meta.outputs.version }}-${{ github.run_number }}
-          name: Facebook Plus v${{ steps.meta.outputs.version }}
-          # Each file is uploaded as its own separate release asset.
-          files: |
-            packages/*.ipa
-            packages/*.deb
-          draft: true
-          generate_release_notes: true
+      - name: Inject FBPNotifyBridge.dylib into IPA and Extensions
+        env:
+          DYLIB_URL: https://github.com/shajon-dev/Facebook-Plus/releases/download/v1.1.2/FBPNotifyBridge.dylib
+          IPA_NAME: ${{ env.IPA_NAME }}
+        run: |
+          set -euo pipefail
+
+          TARGET_IPA="${IPA_NAME:-}"
+          if [ -z "$TARGET_IPA" ] || [ ! -f "$TARGET_IPA" ]; then
+            TARGET_IPA="$(ls -t *.ipa 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -z "$TARGET_IPA" ] || [ ! -f "$TARGET_IPA" ]; then
+            echo "::error::Yamalanacak .ipa dosyasi bulunamadi!"
+            exit 1
+          fi
+
+          rm -rf ipa_work FBPNotifyBridge.dylib
+          mkdir -p ipa_work
+          curl -fsSL "$DYLIB_URL" -o FBPNotifyBridge.dylib
+          file FBPNotifyBridge.dylib | grep -qi "Mach-O"
+
+          unzip -q "$TARGET_IPA" -d ipa_work
+          APP_DIR="$(find ipa_work/Payload -maxdepth 1 -name "*.app" | head -n 1)"
+          if [ -z "$APP_DIR" ] || [ ! -d "$APP_DIR" ]; then
+            echo "::error::Payload icinde .app bulunamadi!"
+            exit 1
+          fi
+
+          APP_NAME="$(basename "$APP_DIR" .app)"
+          MAIN_BIN="$APP_DIR/$APP_NAME"
+          if [ ! -f "$MAIN_BIN" ]; then
+            MAIN_BIN="$(find "$APP_DIR" -maxdepth 1 -type f -perm +111 | head -n 1)"
+          fi
+
+          # Ana dylib'i .app içine kopyala
+          cp FBPNotifyBridge.dylib "$APP_DIR/FBPNotifyBridge.dylib"
+
+          # Enjeksiyon aracını kontrol et (örnek: optool veya yolotool)
+          if command -v optool >/dev/null 2>&1; then
+            optool install -c load -p "@executable_path/FBPNotifyBridge.dylib" -t "$MAIN_BIN"
+            for ext in "$APP_DIR"/PlugIns/*.appex; do
+              [ -d "$ext" ] || continue
+              ext_name="$(basename "$ext" .appex)"
+              ext_bin="$ext/$ext_name"
+              if [ -f "$ext_bin" ]; then
+                cp FBPNotifyBridge.dylib "$ext/FBPNotifyBridge.dylib"
+                optool install -c load -p "@loader_path/FBPNotifyBridge.dylib" -t "$ext_bin"
+              fi
+            done
+          else
+            echo "::error::Mach-O dylib enjeksiyon araci (optool vb.) bulunamadi; kullanimdaki enjeksiyon komutunu buraya ekleyin."
+            exit 1
+          fi
+
+          rm -f patched_input.ipa
+          (cd ipa_work && zip -qr ../patched_input.ipa Payload)
+          test -s patched_input.ipa
+          echo "IPA_NAME=patched_input.ipa" >> "$GITHUB_ENV"
+
+      - name: Sign IPA with Two Certificates (zsign)
+        env:
+          P12_BASE64_1: ${{ secrets.P12_BASE64 }}
+          P12_PASSWORD_1: ${{ secrets.P12_PASSWORD }}
+          PROVISION_BASE64_1: ${{ secrets.PROVISION_BASE64 }}
+          P12_BASE64_2: ${{ secrets.P12_BASE64_2 }}
+          P12_PASSWORD_2: ${{ secrets.P12_PASSWORD_2 }}
+          PROVISION_BASE64_2: ${{ secrets.PROVISION_BASE64_2 }}
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+          DISPLAY_NAME: ${{ inputs.display_name }}
+          IPA_NAME: ${{ env.IPA_NAME }}
+        run: |
+          set -euo pipefail
+
+          TARGET_IPA="${IPA_NAME:-}"
+          if [ -z "$TARGET_IPA" ] || [ ! -f "$TARGET_IPA" ]; then
+            TARGET_IPA="$(ls -t *.ipa packages/*.ipa 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -z "$TARGET_IPA" ] || [ ! -f "$TARGET_IPA" ]; then
+            echo "::error::Imzalanacak .ipa dosyasi bulunamadi!"
+            exit 1
+          fi
+
+          EFFECTIVE_BUNDLE_ID="${BUNDLE_ID:-com.facebook.Facebook}"
+          EFFECTIVE_DISPLAY_NAME="${DISPLAY_NAME:-Facebook Plus}"
+
+          if ! command -v zsign >/dev/null 2>&1; then
+            brew install --quiet zsign
+          fi
+
+          # 1. Cihaz / Sertifika
+          printf '%s' "$P12_BASE64_1" | tr -d '[:space:]' | base64 --decode > cert1.p12
+          printf '%s' "$PROVISION_BASE64_1" | tr -d '[:space:]' | base64 --decode > prof1.mobileprovision
+          test -s cert1.p12
+          test -s prof1.mobileprovision
+
+          zsign \
+            -k cert1.p12 \
+            -p "$P12_PASSWORD_1" \
+            -m prof1.mobileprovision \
+            -b "$EFFECTIVE_BUNDLE_ID" \
+            -n "$EFFECTIVE_DISPLAY_NAME" \
+            -o signed_1.ipa \
+            "$TARGET_IPA"
+          test -s signed_1.ipa
+          rm -f cert1.p12 prof1.mobileprovision
+
+          # 2. Cihaz / Sertifika
+          printf '%s' "$P12_BASE64_2" | tr -d '[:space:]' | base64 --decode > cert2.p12
+          printf '%s' "$PROVISION_BASE64_2" | tr -d '[:space:]' | base64 --decode > prof2.mobileprovision
+          test -s cert2.p12
+          test -s prof2.mobileprovision
+
+          zsign \
+            -k cert2.p12 \
+            -p "$P12_PASSWORD_2" \
+            -m prof2.mobileprovision \
+            -b "$EFFECTIVE_BUNDLE_ID" \
+            -n "$EFFECTIVE_DISPLAY_NAME" \
+            -o signed_2.ipa \
+            "$TARGET_IPA"
+          test -s signed_2.ipa
+          rm -f cert2.p12 prof2.mobileprovision
+
+      - name: Publish Dual OTA Assets and Create Draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+          DISPLAY_NAME: ${{ inputs.display_name }}
+          IPA_NAME: ${{ env.IPA_NAME }}
+        run: |
+          set -euo pipefail
+
+          if [ ! -s signed_1.ipa ] || [ ! -s signed_2.ipa ]; then
+            echo "::error::signed_1.ipa veya signed_2.ipa bulunamadi!"
+            exit 1
+          fi
+
+          ASSET_TAG="ota-assets"
+          IPA_ASSET_1="FacebookPlus_Device1.ipa"
+          IPA_ASSET_2="FacebookPlus_Device2.ipa"
+          cp signed_1.ipa "$IPA_ASSET_1"
+          cp signed_2.ipa "$IPA_ASSET_2"
+
+          if gh release view "$ASSET_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$ASSET_TAG" "$IPA_ASSET_1" "$IPA_ASSET_2" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$ASSET_TAG" "$IPA_ASSET_1" "$IPA_ASSET_2" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "OTA Signed Assets" \
+              --notes "Public HTTPS assets for Facebook Plus dual-device OTA manifests"
+          fi
+
+          IPA_URL_1="https://github.com/${GITHUB_REPOSITORY}/releases/download/${ASSET_TAG}/${IPA_ASSET_1}"
+          IPA_URL_2="https://github.com/${GITHUB_REPOSITORY}/releases/download/${ASSET_TAG}/${IPA_ASSET_2}"
+          MANIFEST_URL_1="https://github.com/${GITHUB_REPOSITORY}/releases/download/${ASSET_TAG}/manifest_1.plist"
+          MANIFEST_URL_2="https://github.com/${GITHUB_REPOSITORY}/releases/download/${ASSET_TAG}/manifest_2.plist"
+          OTA_LINK_1="itms-services://?action=download-manifest&url=${MANIFEST_URL_1}"
+          OTA_LINK_2="itms-services://?action=download-manifest&url=${MANIFEST_URL_2}"
+
+          export IPA_URL_1 IPA_URL_2 OTA_LINK_1 OTA_LINK_2
+
+          cat <<'PYEOF' > generate_ota.py
+          import html
+          import os
+          
+          bundle_id_raw = os.environ.get("BUNDLE_ID") or "com.facebook.Facebook"
+          display_name_raw = os.environ.get("DISPLAY_NAME") or "Facebook"
+          ipa_name_raw = os.environ.get("IPA_NAME") or "FacebookPlus.ipa"
+          
+          ipa_url_1 = html.escape(os.environ["IPA_URL_1"], quote=True)
+          ipa_url_2 = html.escape(os.environ["IPA_URL_2"], quote=True)
+          ota_link_1 = os.environ["OTA_LINK_1"]
+          ota_link_2 = os.environ["OTA_LINK_2"]
+          
+          bundle_id_xml = html.escape(bundle_id_raw, quote=True)
+          
+          def build_manifest(out_path: str, ipa_url: str, title_text: str) -> None:
+              title_xml = html.escape(title_text, quote=True)
+              content = f"""<?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>items</key>
+            <array>
+              <dict>
+                <key>assets</key>
+                <array>
+                  <dict>
+                    <key>kind</key>
+                    <string>software-package</string>
+                    <key>url</key>
+                    <string>{ipa_url}</string>
+                  </dict>
+                </array>
+                <key>metadata</key>
+                <dict>
+                  <key>bundle-identifier</key>
+                  <string>{bundle_id_xml}</string>
+                  <key>bundle-version</key>
+                  <string>1.0</string>
+                  <key>kind</key>
+                  <string>software</string>
+                  <key>title</key>
+                  <string>{title_xml}</string>
+                </dict>
+              </dict>
+            </array>
+          </dict>
+          </plist>
+          """
+              with open(out_path, "w", encoding="utf-8") as f:
+                  f.write(content)
+          
+          build_manifest("manifest_1.plist", ipa_url_1, f"{display_name_raw} (Cihaz 1)")
+          build_manifest("manifest_2.plist", ipa_url_2, f"{display_name_raw} (Cihaz 2)")
+          
+          notes_path = os.environ["RUNNER_TEMP"] + "/draft_notes.md"
+          notes_content = f"""### 📱 Facebook Plus OTA Kurulum Bağlantıları (2 Cihaz)
+          
+          **1. Cihaz (1. Sertifika):**
+          `{ota_link_1}`
+          
+          **2. Cihaz (2. Sertifika):**
+          `{ota_link_2}`
+          
+          - **Kaynak IPA:** {ipa_name_raw}
+          - **Bundle ID:** {bundle_id_raw}
+          """
+          with open(notes_path, "w", encoding="utf-8") as f:
+              f.write(notes_content)
+          PYEOF
+          
+                    python3 generate_ota.py
+                    test -s manifest_1.plist
+                    test -s manifest_2.plist
+                    test -s "$RUNNER_TEMP/draft_notes.md"
+          
+                    gh release upload "$ASSET_TAG" manifest_1.plist manifest_2.plist --clobber --repo "$GITHUB_REPOSITORY"
+          
+                    DRAFT_NUM="1"
+                    while gh release view "fbp-draft-${DRAFT_NUM}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; do
+                      DRAFT_NUM="$((DRAFT_NUM + 1))"
+                    done
+          
+                    gh release create "fbp-draft-${DRAFT_NUM}" \
+                      --repo "$GITHUB_REPOSITORY" \
+                      --draft \
+                      --title "${DISPLAY_NAME:-Facebook Plus} Draft #${DRAFT_NUM}" \
+                      --notes-file "$RUNNER_TEMP/draft_notes.md"
+          
+                    {
+                      echo "### 📝 Facebook Plus Taslak Release Oluşturuldu"
+                      echo ""
+                      echo "**1. Cihaz Linki:** \`${OTA_LINK_1}\`"
+                      echo ""
+                      echo "**2. Cihaz Linki:** \`${OTA_LINK_2}\`"
+                    } >> "$GITHUB_STEP_SUMMARY"
+                    
+    
 
       - name: Output release URL
         run: echo "::notice::Draft release ready at https://github.com/${{ github.repository }}/releases"
