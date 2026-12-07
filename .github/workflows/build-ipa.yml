@@ -117,50 +117,33 @@ jobs:
           fi
 
           if [ -z "$TARGET_IPA" ] || [ ! -f "$TARGET_IPA" ]; then
-            echo "::error::Yamalanacak .ipa dosyasi bulunamadi! Mevcut .ipa dosyalari:"
-            find . -name "*.ipa" 2>/dev/null || true
+            echo "::error::Yamalanacak .ipa dosyasi bulunamadi!"
             exit 1
           fi
 
-          echo "Yamalanacak IPA bulundu: $TARGET_IPA"
-          rm -rf ipa_work FBPNotifyBridge.dylib
-          mkdir -p ipa_work
+          if ! command -v go >/dev/null 2>&1; then
+            brew install --quiet go
+          fi
+
+          if ! command -v ipapatch >/dev/null 2>&1 && [ ! -x "$HOME/go/bin/ipapatch" ]; then
+            git clone --quiet --depth 1 https://github.com/asdfzxcvbn/ipapatch.git ipapatch_src
+            (cd ipapatch_src && go build -o "$HOME/go/bin/ipapatch" .)
+            rm -rf ipapatch_src
+          fi
+
+          export PATH="$HOME/go/bin:$PATH"
+          command -v ipapatch
+
+          rm -rf FBPNotifyBridge.dylib patched_input.ipa
           curl -fsSL "$DYLIB_URL" -o FBPNotifyBridge.dylib
           file FBPNotifyBridge.dylib | grep -qi "Mach-O"
 
-          unzip -q "$TARGET_IPA" -d ipa_work
-          APP_DIR="$(find ipa_work/Payload -maxdepth 1 -name "*.app" | head -n 1)"
-          if [ -z "$APP_DIR" ] || [ ! -d "$APP_DIR" ]; then
-            echo "::error::Payload icinde .app bulunamadi!"
-            exit 1
-          fi
+          ipapatch \
+            -i "$TARGET_IPA" \
+            -o patched_input.ipa \
+            -f FBPNotifyBridge.dylib \
+            --inject-all-extensions
 
-          APP_NAME="$(basename "$APP_DIR" .app)"
-          MAIN_BIN="$APP_DIR/$APP_NAME"
-          if [ ! -f "$MAIN_BIN" ]; then
-            MAIN_BIN="$(find "$APP_DIR" -maxdepth 1 -type f -perm +111 | head -n 1)"
-          fi
-
-          cp FBPNotifyBridge.dylib "$APP_DIR/FBPNotifyBridge.dylib"
-
-          if command -v optool >/dev/null 2>&1; then
-            optool install -c load -p "@executable_path/FBPNotifyBridge.dylib" -t "$MAIN_BIN"
-            for ext in "$APP_DIR"/PlugIns/*.appex; do
-              [ -d "$ext" ] || continue
-              ext_name="$(basename "$ext" .appex)"
-              ext_bin="$ext/$ext_name"
-              if [ -f "$ext_bin" ]; then
-                cp FBPNotifyBridge.dylib "$ext/FBPNotifyBridge.dylib"
-                optool install -c load -p "@loader_path/FBPNotifyBridge.dylib" -t "$ext_bin"
-              fi
-            done
-          else
-            echo "::error::Mach-O dylib enjeksiyon araci (optool vb.) bulunamadi!"
-            exit 1
-          fi
-
-          rm -f patched_input.ipa
-          (cd ipa_work && zip -qr ../patched_input.ipa Payload)
           test -s patched_input.ipa
           echo "IPA_NAME=patched_input.ipa" >> "$GITHUB_ENV"
 
