@@ -9,6 +9,7 @@
 static const CGFloat kToastHeight   = 46.0;
 static const CGFloat kToastMinWidth = 160.0;
 static const CGFloat kToastPadding  = 16.0;
+static const CGFloat kToastVerticalPadding = 11.0;
 static const CGFloat kToastRadius   = 23.0;
 static const CGFloat kBadgeSize     = 26.0;
 static const CGFloat kBadgeRadius   = 7.0;
@@ -93,10 +94,20 @@ static const CGFloat kBadgeRadius   = 7.0;
     _toastLabel = [[UILabel alloc] init];
     _toastLabel.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold];
     _toastLabel.textColor = UIColor.whiteColor;
-    _toastLabel.numberOfLines = 1;
+    // Wraps rather than shrinks. A toast carries a sentence often enough that
+    // squeezing one onto a single line made the pill grow past the screen and
+    // the tail of the message was simply lost; three lines is a message worth
+    // reading, and anything longer belongs on a page, not in a toast.
+    _toastLabel.numberOfLines = 3;
     _toastLabel.textAlignment = NSTextAlignmentLeft;
-    _toastLabel.adjustsFontSizeToFitWidth = YES;
-    _toastLabel.minimumScaleFactor = 0.8;
+    _toastLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    [_toastLabel setContentHuggingPriority:UILayoutPriorityRequired
+                                   forAxis:UILayoutConstraintAxisHorizontal];
+    // Hugging required, resistance left at its default. Together with the
+    // low-priority narrow width below, that reads as: be the width of one line
+    // of this message, unless the manager's cap says the screen is not that
+    // wide, in which case give way and wrap. Lower the resistance too and the
+    // pill shrinks to its minimum and wraps a three-word message.
 
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_badge, _toastLabel]];
     row.axis = UILayoutConstraintAxisHorizontal;
@@ -125,6 +136,16 @@ static const CGFloat kBadgeRadius   = 7.0;
     [content addSubview:_toastButton];
 
     _widthConstraint = [self.widthAnchor constraintGreaterThanOrEqualToConstant:kToastMinWidth];
+
+    // Be as narrow as everything else allows. Between the minimum above, the
+    // maximum the manager sets and the room the message needs, the width was
+    // otherwise free, and a free width settles at the widest: a three-word
+    // message sat in a card the width of the screen. A width of nothing, asked
+    // for quietly enough that every real constraint beats it, is what makes
+    // the pill close on its text.
+    NSLayoutConstraint *narrow = [self.widthAnchor constraintEqualToConstant:0];
+    narrow.priority = UILayoutPriorityDefaultLow;
+    narrow.active = YES;
     _iconWidth  = [_toastIcon.widthAnchor constraintEqualToConstant:kBadgeSize];
     _iconHeight = [_toastIcon.heightAnchor constraintEqualToConstant:kBadgeSize];
 
@@ -139,7 +160,8 @@ static const CGFloat kBadgeRadius   = 7.0;
         [blurView.topAnchor constraintEqualToAnchor:_content.topAnchor],
         [blurView.bottomAnchor constraintEqualToAnchor:_content.bottomAnchor],
 
-        [self.heightAnchor constraintEqualToConstant:kToastHeight],
+        // At least a pill, taller when the message needs the room.
+        [self.heightAnchor constraintGreaterThanOrEqualToConstant:kToastHeight],
         _widthConstraint,
 
         [_badge.widthAnchor constraintEqualToConstant:kBadgeSize],
@@ -157,6 +179,11 @@ static const CGFloat kBadgeRadius   = 7.0;
                                                         constant:kToastPadding],
         [row.trailingAnchor constraintLessThanOrEqualToAnchor:content.trailingAnchor
                                                      constant:-kToastPadding],
+        // What gives the pill its height once the label takes more than a line.
+        [row.topAnchor constraintGreaterThanOrEqualToAnchor:content.topAnchor
+                                                   constant:kToastVerticalPadding],
+        [row.bottomAnchor constraintLessThanOrEqualToAnchor:content.bottomAnchor
+                                                   constant:-kToastVerticalPadding],
 
         [_toastButton.trailingAnchor constraintEqualToAnchor:content.trailingAnchor
                                                     constant:-kToastPadding],

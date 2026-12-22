@@ -19,12 +19,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - Deferred hook installation
 
-/// Installs a hook group once. FBPEntry re-runs the installers per dyld image,
-/// because Facebook dlopens most of its frameworks long after %ctor.
+/// Installs a hook group once: FBPEntry re-runs the installers per dyld image.
 #define FBP_ONCE(name) static BOOL name = NO; if (!name && (name = YES))
 
-/// Every report inside an FBPInit* uses this, not FBPLog: the installers re-run
-/// per image, failure branches included.
+/// Used inside an FBPInit*, not FBPLog: installers re-run per dyld image.
 #define FBPLogOnce(fmt, ...)                                                   \
     do {                                                                       \
         static BOOL _fbp_logged_once = NO;                                     \
@@ -58,6 +56,7 @@ extern NSString *const FBPKeyNoSuggestedPages;  // Remove "suggested pages for y
 extern NSString *const FBPKeyNoSurveys;         // Remove "are you interested in this post?" surveys
 extern NSString *const FBPKeyNoCommentProductBanner; // Remove the affiliate/product link banner in the comment sheet
 extern NSString *const FBPKeyNoCommentEmojiBar; // Remove the quick reaction emoji bar above the comment composer
+extern NSString *const FBPKeyAllComments;       // Open a post's comments on All comments rather than Most relevant
 extern NSString *const FBPKeyNoReelsRecommended; // Remove the "Recommended" mid-card interstitial in Reels
 extern NSString *const FBPKeyNoReelsSearchBar;  // Remove the search suggestion bar under a reel's description
 extern NSString *const FBPKeyNoReelsCards;      // Remove the full-page cards wedged between reels
@@ -77,6 +76,8 @@ extern NSString *const FBPKeyDownloadQualityPicker;
 
 // Reels
 extern NSString *const FBPKeyReelsHideOverlay;  // Strip the Reels overlay (always on; no toggle)
+extern NSString *const FBPKeyReelsPiPEnabled;   // Show the Reels picture-in-picture button
+extern NSString *const FBPKeyReelsCinema;       // Full-screen Reels: hide the tab bar and fill the gap
 
 // Stories
 extern NSString *const FBPKeyAnonymousStories;
@@ -98,6 +99,9 @@ extern NSString *const FBPKeyFontScale;         // Custom-font size multiplier (
 extern NSString *const FBPKeyMetaPlus;          // Unlock paid subscriber benefits for preview
 extern NSString *const FBPKeyMetaPlusMode;      // Unlock method: "direct" (force gates) or "trial" (simulate an active trial)
 
+// Audio
+extern NSString *const FBPKeyAudioFocus;        // Leave other apps' audio alone during passive playback
+
 // Links
 extern NSString *const FBPKeyLinksInSafari;     // Open external links in the default browser
 
@@ -110,6 +114,20 @@ extern NSString *const FBPKeyOLEDGreyDiag;      // log OLED surfaces left grey (
 extern NSString *const FBPKeyKeychainRebind;
 
 extern NSString *const FBPKeyNotifClientSync;
+
+/// Flatten the notifications page: drop Facebook's own header and
+/// "See previous notifications" rows, and put what is left newest first.
+extern NSString *const FBPKeyNotifFlatList;
+
+/// Put the notifications page newest-first within each of its groups.
+extern NSString *const FBPKeyNotifNewestFirst;
+
+/// Diagnostic only: probes every feed model, costs a launch, defaults off.
+extern NSString *const FBPKeyLogFeedUnits;
+
+/// Diagnostic builds only: log every SecItem call the process makes. These
+/// shims see the whole app's keychain traffic, so it defaults off.
+extern NSString *const FBPKeyLogKeychain;
 
 extern NSString *const FBPKeyNotifyUpdates;
 extern NSString *const FBPKeyAutoClearCache;    // Sweep the caches on every launch

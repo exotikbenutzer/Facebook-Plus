@@ -67,10 +67,11 @@ static BOOL FBPIsSearchCapsule(UIView *view) {
 static NSHashTable<UIView *> *gFBPFollowPills = nil;
 static NSHashTable<UIView *> *gFBPSearchCapsules = nil;
 
-// Hiding the capsule leaves its slot: the rows sit at fixed offsets, so
-// nothing moves up and the description ends a band short of the bottom. The
-// block is slid down by that band instead. A transform, not a frame, because
-// ComponentKit rewrites frames on every mount and would undo it.
+// Hiding the capsule leaves its row's height reserved, so the description ends a
+// band short of the bottom. Slide the block down to reclaim that band, but only
+// when the capsule is the block's bottom row and never further than the band:
+// a fixed clamp once shoved the author behind the comment bar (issue #33). A
+// transform, not a frame, since ComponentKit rewrites frames on every mount.
 static void FBPCloseCapsuleGap(UIView *capsule, BOOL hidden) {
     UIView *slot = capsule;
     while (slot.superview && slot.superview.bounds.size.height <= 60.0) {
@@ -80,8 +81,19 @@ static void FBPCloseCapsuleGap(UIView *capsule, BOOL hidden) {
     UIView *block = slot.superview;
     if (!block) return;
 
-    CGFloat shift = hidden ? block.bounds.size.height - CGRectGetMinY(slot.frame) : 0.0;
-    if (shift < 0.0 || shift > 120.0) shift = 0.0;
+    CGFloat shift = 0.0;
+    if (hidden) {
+        // The capsule must sit at the block's bottom for its slot to be the gap:
+        // anything meaningful below it means sliding the block would move live
+        // content, so leave it be.
+        CGFloat trailing =
+            block.bounds.size.height - CGRectGetMaxY(slot.frame);
+        if (trailing >= -2.0 && trailing <= 24.0) {
+            shift = block.bounds.size.height - CGRectGetMinY(slot.frame);
+            if (shift < 0.0) shift = 0.0;
+        }
+    }
+
     CGAffineTransform wanted = CGAffineTransformMakeTranslation(0.0, shift);
     if (!CGAffineTransformEqualToTransform(block.transform, wanted)) {
         block.transform = wanted;

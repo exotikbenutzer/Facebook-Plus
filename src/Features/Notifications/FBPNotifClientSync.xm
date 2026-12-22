@@ -1,31 +1,24 @@
 // Make Facebook fetch and show a notification that its server only hinted at.
 //
-// Facebook sends two kinds of APNs push. A real notification carries an alert
-// and mutable-content:1, so iOS runs the service extension. A Facebook
-// notification (like, comment, tag, friend request) arrives as
-// content-available:1 with no alert and "pim":{"nt":"badge_update"}, which iOS
-// refuses to present (UNErrorDomain 2002) and so never runs the extension for
-// either. Only the badge moves.
-//
-// That push is not meant to carry the text; the text is fetched.
-// -[FBNotificationsPushNotifClientSyncBackgroundFetchObserver
-// handleBackgroundFetchRequest:] wakes on the push, reads the MobileConfig pair
-// silent_push_app_layer_badge_update_only / …_use_pim_nt, sees nt ==
-// badge_update and takes the badge-only branch, so
-// FBPushNotifClientSyncManager — which would fetch the notification by pnid and
-// post it through Facebook's own display pipeline, dedup included — never runs.
-//
-// So after the observer has done its badge-only work, that client sync is run
-// with the session the observer already holds. The fetch, the filters, the
-// dedup and the posting are all Facebook's own code; the only thing added is
-// the trigger it declined to pull. If any class, selector or ivar is missing
-// the hook does not install.
+// A real notification carries an alert and mutable-content:1, so iOS runs the
+// service extension. A Facebook notification arrives as content-available:1
+// with no alert and "pim":{"nt":"badge_update"}, which iOS refuses to present
+// (UNErrorDomain 2002), so the extension never runs and only the badge moves.
+// The text is meant to be fetched, but the background-fetch observer sees
+// nt == badge_update, takes the badge-only branch, and never reaches
+// FBPushNotifClientSyncManager, which would fetch by pnid and post through
+// Facebook's own pipeline. So that sync is run afterwards with the session the
+// observer already holds. Everything but the trigger is Facebook's own code,
+// and a missing class, selector or ivar means no hook at all.
 
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import <UIKit/UIKit.h>
 
 #import "FBPlus.h"
 #import "FBPPrefs.h"
+#import <dlfcn.h>
+
 #import "FBPTrace.h"
 #import "Header.h"
 
@@ -53,16 +46,12 @@
 // rate limiter sits behind it.
 static id gInFlightManager;
 
-// FBPushNotifClientSyncQueryBuilder is a *page* query — count, cursor and page
-// extra-data alongside the pnids — and the pnids it carries are notifications
-// the client has already seen, so splicing the push's own pnid in made no
-// difference. The pnid-*targeted* query is not in this binary at all; it exists
-// only inside the notification service extension, the process iOS refuses to
-// start for a contentless push.
-//
-// `count` is an OBJECT, not an NSInteger: the builder retains its first
-// declared argument. All five are 64-bit register arguments, so the
-// declaration only affects printing and forwarding them is safe.
+// FBPushNotifClientSyncQueryBuilder is a *page* query, carrying pnids the
+// client has already seen, so splicing the push's own pnid in changes nothing;
+// the pnid-targeted query lives only in the service extension, the process iOS
+// will not start for a contentless push. `count` is an OBJECT, not an
+// NSInteger: the builder retains its first declared argument. All five are
+// register arguments, so forwarding them is safe either way.
 
 // YES while the sync WE started is in flight, so the query hook below never
 // alters a fetch Facebook made for its own reasons.
@@ -85,12 +74,140 @@ static void fbpRememberSession(id session) {
 	if (!fbpSessionIsUsable(session)) return;
 	if (gSession == session) return;
 	gSession = session;
-	FBPDiagLog(@"client sync: captured session %@", NSStringFromClass([session class]));
+	FBPDiag(@"notify", @"client sync: captured session %@", NSStringFromClass([session class]));
+}
+
+static BOOL fbpNotifySeenOnceHere(NSString *key) {
+	static NSMutableSet<NSString *> *seen;
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{ seen = [NSMutableSet set]; });
+	@synchronized (seen) {
+		if ([seen containsObject:key]) return NO;
+		[seen addObject:key];
+	}
+	return YES;
 }
 
 static id fbpIvarValue(id object, const char *name) {
 	Ivar ivar = class_getInstanceVariable(object_getClass(object), name);
 	return ivar ? object_getIvar(object, ivar) : nil;
+}
+
+
+// What Facebook itself last asked its own list for, so a refresh of ours can
+// repeat it rather than invent one. Type encoding v36@0:8q16Q24B32, read off
+// -[FBNotificationsDataObservable refreshWithReason:loadSize:shouldClearCache:]
+// in FBSharedFramework: the reason is an enum, not a string.
+static NSInteger gRefreshReason = 0;
+static NSUInteger gRefreshLoadSize = 0;
+static BOOL gRefreshRecorded = NO;
+static BOOL gRefreshAskable = NO;
+
+// What Facebook asked for on 2026-12-12 at 03:14, used until it asks again in
+// this process: the zero load size is its own, and the load that followed it
+// answered with eleven rows. Facebook only refreshes when the app is handled,
+// so a session spent in the background records nothing and waiting for a
+// recording there is waiting forever.
+static const NSInteger kRefreshReasonSeen = 1;
+static const NSUInteger kRefreshLoadSizeSeen = 0;
+
+// Both of Facebook's own refresh entry points land here. The public one is a
+// dispatch_async wrapper around the worker, and the 02:56 capture showed that
+// nothing Facebook does reaches the wrapper, so the worker is what has to be
+// watched.
+static void fbpRecordRefreshArguments(NSInteger reason, NSUInteger loadSize, NSString *where) {
+	gRefreshReason = reason;
+	gRefreshLoadSize = loadSize;
+	if (gRefreshRecorded) return;
+	gRefreshRecorded = YES;
+	FBPDiag(@"notify", @"list refresh seen at %@: reason=%ld loadSize=%lu", where, (long)reason,
+	        (unsigned long)loadSize);
+}
+
+/// Asks the notifications list for the refresh Facebook itself last asked for.
+///
+/// A refresh of our own invention was tried before and emptied the user's list,
+/// so none is invented here: with no arguments recorded, nothing is asked. It
+/// is guarded by rows already being in hand, so a list this empties cannot be
+/// emptied twice, by a minute's throttle, since pushes arrive in bursts, and by
+/// never clearing the cache. FBPNotifyBridge's README has the measurements.
+static void fbpAskNotificationListToRefresh(id loader) {
+	if (!gRefreshAskable) return;
+
+	static NSTimeInterval lastAsk = 0;
+	NSTimeInterval now = NSDate.timeIntervalSinceReferenceDate;
+	if (lastAsk > 0 && now - lastAsk < 60) {
+		FBPDiag(@"notify", @"list refresh: asked %.0fs ago, holding off", now - lastAsk);
+		return;
+	}
+
+	SEL refresh = @selector(refreshWithReason:loadSize:shouldClearCache:);
+	id observable = ((id (*)(id, SEL))objc_msgSend)(loader,
+	                                                @selector(notificationsDataObservable));
+	if (![observable respondsToSelector:refresh]) {
+		FBPDiagFail(@"notify", @"list refresh: the loader has no observable to ask");
+		return;
+	}
+
+	lastAsk = now;
+	NSInteger reason = gRefreshRecorded ? gRefreshReason : kRefreshReasonSeen;
+	NSUInteger loadSize = gRefreshRecorded ? gRefreshLoadSize : kRefreshLoadSizeSeen;
+	FBPDiag(@"notify", @"list refresh: asking with reason=%ld loadSize=%lu (%@)", (long)reason,
+	        (unsigned long)loadSize, gRefreshRecorded ? @"recorded this launch" : @"last seen");
+	((void (*)(id, SEL, NSInteger, NSUInteger, BOOL))objc_msgSend)(observable, refresh, reason,
+	                                                               loadSize, NO);
+}
+
+/// Reads what the notifications list holds when a push wakes the app, and asks
+/// for a refresh when there is something to lose if the answer comes back
+/// empty.
+///
+/// The count is what the ask turns on: a process woken while it was already
+/// alive holds the rows it had and no new ones, and no refresh of Facebook's
+/// own follows the push, so nothing is posted until the app is next opened.
+/// That is the gap this read closes, through fbpAskNotificationListToRefresh.
+static void fbpReadNotificationListOnPush(void) {
+	// Background only, and Inactive counts as in front: a cold launch is
+	// Inactive, not Active.
+	UIApplicationState state = UIApplication.sharedApplication.applicationState;
+	if (state != UIApplicationStateBackground) {
+		FBPDiag(@"notify", @"list read: app is not in the background (state=%ld)", (long)state);
+		return;
+	}
+
+	id session = gSession;
+	if (!fbpSessionIsUsable(session)) {
+		FBPDiag(@"notify", @"list read: no usable session yet");
+		return;
+	}
+
+	static id (*serviceWithSession)(id);
+	static id (*managerForService)(id);
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		serviceWithSession = (id (*)(id))dlsym(RTLD_DEFAULT, "FBNotificationsServiceWithSession");
+		managerForService = (id (*)(id))
+			dlsym(RTLD_DEFAULT, "FBNotificationsSyncManagerForNotificationsService");
+	});
+	if (!serviceWithSession || !managerForService) {
+		if (fbpNotifySeenOnceHere(@"list-read-exports")) {
+			FBPDiagFail(@"notify", @"list read: FBSharedFramework entry points not found");
+		}
+		return;
+	}
+
+	@try {
+		id service = serviceWithSession(session);
+		id manager = service ? managerForService(service) : nil;
+		id loader = manager ? [manager valueForKey:@"_notificationsDataLoader"] : nil;
+		NSArray *rows = ((id (*)(id, SEL))objc_msgSend)(loader, @selector(notificationRows));
+		NSUInteger held = [rows isKindOfClass:NSArray.class] ? rows.count : 0;
+		FBPDiag(@"notify", @"list read: %lu row(s) in hand when the push arrived",
+		        (unsigned long)held);
+		if (held > 0) fbpAskNotificationListToRefresh(loader);
+	} @catch (NSException *exception) {
+		FBPDiagFail(@"notify", @"list read: threw %@", exception.name);
+	}
 }
 
 // A push-woken process is suspended within seconds and the sync is a network
@@ -109,10 +226,10 @@ static void fbpBeginBackgroundTask(void) {
 	gBackgroundTask = [UIApplication.sharedApplication
 	    beginBackgroundTaskWithName:@"FBPlusNotificationSync"
 	              expirationHandler:^{
-		FBPDiagLog(@"client sync: background time expired");
+		FBPDiag(@"notify", @"client sync: background time expired");
 		fbpEndBackgroundTask();
 	}];
-	FBPDiagLog(@"client sync: holding background task %lu (remaining %.1fs)",
+	FBPDiag(@"notify", @"client sync: holding background task %lu (remaining %.1fs)",
 	           (unsigned long)gBackgroundTask,
 	           UIApplication.sharedApplication.backgroundTimeRemaining);
 }
@@ -142,10 +259,12 @@ static void fbpBeginBackgroundTask(void) {
 static FBPClientSyncListener *gListener;
 
 static void fbpRunClientSync(id observer, NSString *pnid) {
-	FBPDiagLog(@"client sync: background fetch observed");
+	FBPDiag(@"notify", @"client sync: driven by us (pnid %@)", pnid ?: @"(none)");
+	// Read only. Asking the list to reload here emptied it; see above.
+	fbpReadNotificationListOnPush();
 
 	if (!FBPEnabled(FBPKeyNotifClientSync)) {
-		FBPDiagLog(@"client sync: disabled in settings");
+		FBPDiag(@"notify", @"client sync: disabled in settings");
 		return;
 	}
 
@@ -153,7 +272,7 @@ static void fbpRunClientSync(id observer, NSString *pnid) {
 	Class managerClass = objc_getClass("FBPushNotifClientSyncManager");
 	Class triggerClass = objc_getClass("FBPushNotifClientSyncSimpleTrigger");
 	if (!networkerClass || !managerClass || !triggerClass) {
-		FBPDiagLog(@"client sync: missing class (networker=%d manager=%d trigger=%d)",
+		FBPDiag(@"notify", @"client sync: missing class (networker=%d manager=%d trigger=%d)",
 		           networkerClass != nil, managerClass != nil, triggerClass != nil);
 		return;
 	}
@@ -162,10 +281,10 @@ static void fbpRunClientSync(id observer, NSString *pnid) {
 	if (session) fbpRememberSession(session);
 	if (!session) session = gSession;
 	if (!session) {
-		FBPDiagLog(@"client sync: no session yet — nothing to run with");
+		FBPDiag(@"notify", @"client sync: no session yet — nothing to run with");
 		return;
 	}
-	FBPDiagLog(@"client sync: session %@", NSStringFromClass([session class]));
+	FBPDiag(@"notify", @"client sync: session %@", NSStringFromClass([session class]));
 
 	@try {
 		FBPClientSyncNetworker *networker = [[networkerClass alloc] initWithSession:session];
@@ -178,7 +297,7 @@ static void fbpRunClientSync(id observer, NSString *pnid) {
 		// sync asks for nothing in particular and returns succeeded-but-empty.
 		FBPClientSyncTrigger *trigger =
 			[[triggerClass alloc] initWithName:@"FBPlusBadgeUpdate" withDelay:0 andExtra:pnid];
-		FBPDiagLog(@"client sync: trigger extra %@", pnid ?: @"(none)");
+		FBPDiag(@"notify", @"client sync: trigger extra %@", pnid ?: @"(none)");
 		if (!trigger) return;
 
 		if (!gListener) gListener = [[FBPClientSyncListener alloc] init];
@@ -191,9 +310,9 @@ static void fbpRunClientSync(id observer, NSString *pnid) {
 		// own queue, so the flag must already be true when it gets there.
 		gOurSyncInFlight = YES;
 		fbpBeginBackgroundTask();
-		FBPDiagLog(@"client sync: running");
+		FBPDiag(@"notify", @"client sync: running");
 		[manager runWithTrigger:trigger];
-		FBPDiagLog(@"client sync: runWithTrigger returned");
+		FBPDiag(@"notify", @"client sync: runWithTrigger returned");
 	} @catch (NSException *exception) {
 		gOurSyncInFlight = NO;
 		FBPDiagFail(@"notify", @"client-sync: threw %@ — %@", exception.name, exception.reason);
@@ -210,6 +329,7 @@ static BOOL fbpIsBadgeUpdatePush(NSDictionary *userInfo) {
 	return [type isKindOfClass:NSString.class] && [type isEqualToString:@"badge_update"];
 }
 
+
 %group FBPClientSync
 
 %hook FBNotificationsPushNotifClientSyncBackgroundFetchObserver
@@ -223,7 +343,10 @@ static BOOL fbpIsBadgeUpdatePush(NSDictionary *userInfo) {
 - (void)handleBackgroundFetchRequest:(id)request {
 	FBPTraceFire("notif.FBNotificationsPushNotifClientSyncBackgroundFetchObserver.handleBackgroundFetchRequest");
 	%orig;
-	FBPDiagLog(@"client sync: background fetch observed");
+	// Facebook's own observer. Across two captured pushes this never fired,
+	// which is why the line names it: an absent one says the gate is off, and
+	// that reads very differently from our own stand-in run.
+	FBPDiag(@"notify", @"client-sync: Facebook's own background fetch observer ran");
 	fbpRunClientSync(self, nil);
 }
 
@@ -271,7 +394,7 @@ static BOOL fbpIsBadgeUpdatePush(NSDictionary *userInfo) {
 		pnid = [p isKindOfClass:NSDictionary.class] ? p[@"PushNotifID"] : nil;
 	}
 
-	FBPDiagLog(@"client sync: badge-update push delivered to the app delegate");
+	FBPDiag(@"notify", @"client sync: badge-update push delivered to the app delegate");
 	fbpRunClientSync(nil, [pnid isKindOfClass:NSString.class] ? pnid : nil);
 }
 
@@ -319,7 +442,7 @@ static BOOL fbpIsBadgeUpdatePush(NSDictionary *userInfo) {
 
 - (void)evaluatePush:(id)push {
 	FBPTraceFire("notif.FBPushNotifClientSyncManager.evaluatePush");
-	FBPDiagLog(@"client sync: evaluating a fetched push");
+	FBPDiag(@"notify", @"client sync: evaluating a fetched push");
 	%orig;
 }
 
@@ -329,7 +452,7 @@ static BOOL fbpIsBadgeUpdatePush(NSDictionary *userInfo) {
 
 - (id)dropWithReason:(id)reason {
 	FBPTraceFire("notif.FBPushNotifClientSyncLocalFilterResult.dropWithReason");
-	FBPDiagLog(@"client sync: dropped — %@", reason);
+	FBPDiag(@"notify", @"client sync: dropped — %@", reason);
 	return %orig;
 }
 
@@ -339,6 +462,127 @@ static BOOL fbpIsBadgeUpdatePush(NSDictionary *userInfo) {
 
 // Widest net: a push-woken launch builds a session before the delegate gets
 // the payload, which the narrower initWithSession: hooks miss.
+
+
+#if FBP_DIAG
+
+/// One field of a push row, short enough to sit on a log line.
+static NSString *fbpAnswerFieldValue(id owner, NSString *key) {
+	id value = nil;
+	@try {
+		value = [owner valueForKey:key];
+	} @catch (NSException *exception) {
+		return @"(threw)";
+	}
+	if (!value) return @"nil";
+	if ([value respondsToSelector:@selector(count)]) {
+		return [NSString stringWithFormat:@"%@(%lu)", NSStringFromClass([value class]),
+		                  (unsigned long)[value count]];
+	}
+	NSString *text = [value description] ?: @"";
+	if (text.length > 80) text = [[text substringToIndex:80] stringByAppendingString:@"…"];
+	return text;
+}
+
+/// A push the fetch returned, as its class and its own declared fields rather
+/// than its description. These models resolve their fields off a Pando tree and
+/// a full description runs to thousands of lines, so the properties are walked
+/// up the superclass chain the way FBPLocalNotify probes a notification object.
+static NSString *fbpDescribeResult(id value) {
+	if (!value) return @"(nil)";
+
+	NSMutableString *line =
+		[NSMutableString stringWithString:NSStringFromClass([value class])];
+	NSMutableArray<NSString *> *fields = [NSMutableArray array];
+	Class cursor = [value class];
+	while (cursor && cursor != NSObject.class && fields.count < 24) {
+		unsigned int total = 0;
+		objc_property_t *properties = class_copyPropertyList(cursor, &total);
+		for (unsigned int i = 0; i < total && fields.count < 24; i++) {
+			NSString *key = @(property_getName(properties[i]));
+			[fields addObject:[NSString stringWithFormat:@"%@=%@", key,
+			                            fbpAnswerFieldValue(value, key)]];
+		}
+		free(properties);
+		cursor = class_getSuperclass(cursor);
+	}
+
+	if (fields.count) {
+		[line appendFormat:@" · %@", [fields componentsJoinedByString:@" "]];
+	} else {
+		// A Pando-backed model declares no properties at all, so a prefix of
+		// the description is better than reporting an object with no fields.
+		NSString *text = [value description] ?: @"";
+		if (text.length > 300) text = [[text substringToIndex:300] stringByAppendingString:@"…"];
+		[line appendFormat:@" (no declared fields) %@", text];
+	}
+	return line;
+}
+
+#endif
+
+#if FBP_DIAG
+
+// Kept in a group of its own because it is installed only when the selector
+// exists. Logos creates a method it cannot find rather than failing, so a hook
+// on a renamed selector would sit there never firing, and an absent log line
+// would read as "the fetch did not happen" when it means "the hook did not
+// take". The selector was last confirmed on Facebook 590.
+%group FBPClientSyncAnswer
+
+%hook FBPushNotifClientSyncGraphQLNetworker
+
+// The fetch reports success and the store stays empty, so the one thing not
+// yet seen is what the server actually answered. The handler is wrapped only
+// when its signature says it is safe to: anything else is logged and passed
+// through untouched, because calling a block with the wrong shape would crash
+// the fetch this is trying to observe.
+- (void)FBPushNotifClientSyncGraphQLNetworkRequestWithTrigger:(id)trigger
+                                           completionHandler:(id)handler
+                                                       queue:(id)queue {
+	if (!handler) {
+		%orig;
+		return;
+	}
+	// The shape was verified at install from the method's own type encoding,
+	// which is why this wraps without asking the block: the block descriptors
+	// in this part of the binary all point their signature slot at the same
+	// empty string, so the block cannot be asked.
+	void (^original)(NSArray *, NSError *) = handler;
+	%orig(trigger, ^(NSArray *pushes, NSError *error) {
+		FBPDiag(@"notify", @"client-sync answer: %lu push(es)%@",
+		        (unsigned long)pushes.count,
+		        error ? [NSString stringWithFormat:@" error=%@", error] : @"");
+		for (id push in pushes) {
+			FBPDiag(@"notify", @"client-sync answer item: %@", fbpDescribeResult(push));
+		}
+		original(pushes, error);
+	}, queue);
+}
+
+%end
+
+// The response callback reads the page cursor out of the model and stores it
+// immediately before it reads the edges, and it only gets that far when the
+// update passed the service-status guard. So counting calls here counts the
+// updates that were not discarded — which is what tells an empty answer apart
+// from an answer that was thrown away before anyone looked at it.
+//
+// It is a class method on the helper, so it is reachable by name; the callback
+// itself is a bare block with no selector and would need an address.
+%hook FBPushNotifClientSyncGraphQLNetworkerHelper
+
++ (void)updateStoredPageCursor:(id)cursor {
+	FBPDiag(@"notify", @"client-sync update accepted · cursor=%@", cursor ?: @"(nil)");
+	%orig;
+}
+
+%end
+
+%end  // group FBPClientSyncAnswer
+
+#endif
+
 %group FBPSessionCapture
 
 %hook FBUserSession
@@ -361,26 +605,132 @@ static BOOL fbpIsBadgeUpdatePush(NSDictionary *userInfo) {
 
 %end  // group FBPSessionCapture
 
+%group FBPNotifListRefresh
+
+%hook FBNotificationsDataObservable
+
+- (void)refreshWithReason:(NSInteger)reason
+                 loadSize:(NSUInteger)loadSize
+         shouldClearCache:(BOOL)shouldClearCache {
+	fbpRecordRefreshArguments(reason, loadSize, @"wrapper");
+	%orig;
+}
+
+%end
+
+%end  // group FBPNotifListRefresh
+
+%group FBPNotifListRefreshWorker
+
+%hook FBNotificationsDataObservable
+
+- (void)_refreshWithReason:(NSInteger)reason loadSize:(NSUInteger)loadSize isRetry:(BOOL)isRetry {
+	// A retry carries the arguments of the attempt that failed, so it is read
+	// but not recorded as the shape to repeat.
+	if (!isRetry) fbpRecordRefreshArguments(reason, loadSize, @"worker");
+	%orig;
+}
+
+%end
+
+%end  // group FBPNotifListRefreshWorker
+
 %ctor {
 	Class delegate = objc_getClass("FBBaseAppDelegate");
 	if (!delegate ||
 	    !class_getInstanceMethod(
 	        delegate,
 	        @selector(application:didReceiveRemoteNotification:fetchCompletionHandler:))) {
-		FBPDiagLog(@"client sync: app delegate class or selector missing — hook not installed");
+		FBPDiag(@"notify", @"client sync: app delegate class or selector missing — hook not installed");
 		return;
 	}
 	if (!objc_getClass("FBPushNotifClientSyncManager")) {
-		FBPDiagLog(@"client sync: no client-sync manager in this build — hook not installed");
+		FBPDiag(@"notify", @"client sync: no client-sync manager in this build — hook not installed");
 		return;
 	}
-	FBPDiagLog(@"client sync: hook installed");
+	FBPDiag(@"notify", @"client sync: hook installed");
 	%init(FBPClientSync);
+
+#if FBP_DIAG
+	// Only where Facebook still declares it: see the group's own comment.
+	SEL request =
+		@selector(FBPushNotifClientSyncGraphQLNetworkRequestWithTrigger:completionHandler:queue:);
+	Class networker = objc_getClass("FBPushNotifClientSyncGraphQLNetworker");
+	Method requestMethod = networker ? class_getInstanceMethod(networker, request) : NULL;
+	const char *encoding = requestMethod ? method_getTypeEncoding(requestMethod) : NULL;
+	// The handler is (NSArray *, NSError *) — read three ways out of the
+	// binary: the method's own type string in __TEXT, the success call site
+	// passing (array, nil), and the failure one passing (empty array, error).
+	//
+	// The runtime hands back the stripped encoding, without the class names
+	// the binary carries, so what is checked is the shape: three arguments
+	// after self and _cmd, the middle one a block, at the offsets Facebook
+	// compiled. A build that moves them leaves the wrapper out.
+	BOOL shapeKnown = encoding && strncmp(encoding, "v40@0:8@16@?24@32", 17) == 0;
+	Class helper = objc_getClass("FBPushNotifClientSyncGraphQLNetworkerHelper");
+	BOOL helperKnown =
+		helper && class_getClassMethod(helper, @selector(updateStoredPageCursor:));
+	if (shapeKnown && helperKnown) {
+		%init(FBPClientSyncAnswer);
+		// Repeated on a delay for the same reason the summary in
+		// FBPLocalNotify is: FBPLogClearIfDue() runs from FBPEntry's
+		// constructor and wipes whatever the constructors wrote before it.
+		NSString *installed =
+			[NSString stringWithFormat:@"client-sync answer logging installed · %s", encoding];
+		FBPDiag(@"notify", @"%@", installed);
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)),
+		               dispatch_get_main_queue(), ^{
+			FBPDiag(@"notify", @"%@ (8s after launch)", installed);
+		});
+	} else if (shapeKnown) {
+		FBPDiagFail(@"notify", @"client-sync answer logging off — no "
+		                       @"FBPushNotifClientSyncGraphQLNetworkerHelper +updateStoredPageCursor:");
+	} else {
+		NSString *off =
+			[NSString stringWithFormat:@"client-sync answer logging OFF — handler shape is %s",
+			                           encoding ?: "(selector absent)"];
+		FBPDiagFail(@"notify", @"%@", off);
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)),
+		               dispatch_get_main_queue(), ^{
+			FBPDiagFail(@"notify", @"%@ (8s after launch)", off);
+		});
+	}
+#endif
+
+	// Both selectors take (NSInteger, NSUInteger, BOOL). Calling one that does
+	// not would corrupt its arguments, so the encoding is compared rather than
+	// trusted, and a build that changes it says so instead of misbehaving.
+	static const char *const kRefreshTypes = "v36@0:8q16Q24B32";
+	Class observable = objc_getClass("FBNotificationsDataObservable");
+	struct { SEL selector; const char *name; BOOL ask; } refreshes[] = {
+		{@selector(refreshWithReason:loadSize:shouldClearCache:), "wrapper", YES},
+		{@selector(_refreshWithReason:loadSize:isRetry:), "worker", NO},
+	};
+	for (size_t i = 0; i < sizeof(refreshes) / sizeof(refreshes[0]); i++) {
+		Method method = observable ? class_getInstanceMethod(observable, refreshes[i].selector)
+		                           : NULL;
+		const char *types = method ? method_getTypeEncoding(method) : NULL;
+		if (types && strcmp(types, kRefreshTypes) == 0) {
+			if (refreshes[i].ask) {
+				%init(FBPNotifListRefresh);
+				gRefreshAskable = YES;
+			} else {
+				%init(FBPNotifListRefreshWorker);
+			}
+			continue;
+		}
+		FBPDiagFail(@"notify", @"list refresh %s unusable: encoding %s, expected %s",
+		            refreshes[i].name, types ?: "(absent)", kRefreshTypes);
+	}
+	if (!gRefreshAskable) {
+		FBPDiagFail(@"notify", @"a push that wakes an already-running process will stay silent "
+		                       @"until the app is opened");
+	}
 
 	Class userSession = objc_getClass("FBUserSession");
 	if (userSession && class_getInstanceMethod(userSession, @selector(init))) {
 		%init(FBPSessionCapture);
 	} else {
-		FBPDiagLog(@"client sync: no FBUserSession class — session capture off");
+		FBPDiag(@"notify", @"client sync: no FBUserSession class — session capture off");
 	}
 }

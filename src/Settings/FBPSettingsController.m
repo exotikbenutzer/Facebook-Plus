@@ -9,6 +9,7 @@
 // pinned regardless of the host app's OLED / dark / light setting.
 
 #import "FBPSettingsController.h"
+#import "FBPNotifyDiagnostics.h"
 #import "FBPPrefs.h"
 #import "FBPResources.h"
 #import "FBPAlert.h"
@@ -32,7 +33,7 @@
 // The tweak's version is injected from the control file at build time
 // (-DFBP_VERSION in the Makefile), so it is never hardcoded here.
 #ifndef FBP_VERSION
-#define FBP_VERSION @"—"
+#define FBP_VERSION @"?"
 #endif
 
 #pragma mark - Row / section model keys
@@ -46,6 +47,8 @@ static NSString *const kRowValue   = @"value";   // trailing value text (info / 
 static NSString *const kRowLink    = @"link";    // tappable URL (info rows)
 static NSString *const kRowDanger  = @"danger";
 static NSString *const kRowCategory = @"category"; // detail sections for a menu row
+static NSString *const kRowIconTint = @"iconTint";  // overrides the shared icon colour
+static NSString *const kRowGlyph    = @"glyph";     // replaces the push chevron
 static NSString *const kRowConfirm  = @"confirmOnEnable"; // {title,message,confirm} alert shown before a switch turns on
 // Set on a row whose own switch is off upstream: it is drawn in a muted colour
 // and stops responding to touch entirely, rather than offering a choice that
@@ -82,6 +85,10 @@ static NSString *const kActionLanguage    = @"language";
 static NSString *const kActionCheckUpdate = @"checkUpdate";
 static NSString *const kActionDownloads   = @"downloads";
 static NSString *const kActionLogExport  = @"logExport";
+static NSString *const kActionNotifyExport = @"notifyExport";
+#if FBP_DIAG
+static NSString *const kActionNotifyTest   = @"notifyTest";
+#endif
 static NSString *const kActionLogClear   = @"logClear";
 static NSString *const kActionPlusMode   = @"plusMode";
 
@@ -184,7 +191,12 @@ static UIImage *FBPSettingsIcon(NSString *name) {
 
         _labelStack = [[UIStackView alloc] initWithArrangedSubviews:@[_titleLabel, _descLabel]];
         _labelStack.axis = UILayoutConstraintAxisVertical;
-        _labelStack.alignment = UIStackViewAlignmentLeading;
+        // Fill, not Leading: a vertical stack aligned to its leading edge gives
+        // each label its intrinsic width, which for a one-line-wide string is
+        // the whole string and no wrap at all. Filling hands both labels the
+        // stack's width, which is the width they must wrap inside. They still
+        // read left-aligned, since that is a label's natural alignment.
+        _labelStack.alignment = UIStackViewAlignmentFill;
         _labelStack.spacing = 1.5;
         _labelStack.translatesAutoresizingMaskIntoConstraints = NO;
         [self.contentView addSubview:_labelStack];
@@ -254,8 +266,14 @@ static UIImage *FBPSettingsIcon(NSString *name) {
             [_labelStack.topAnchor constraintGreaterThanOrEqualToAnchor:self.contentView.topAnchor
                                                                constant:9],
             _labelBottomRegularConstraint,
-            [_labelStack.trailingAnchor constraintLessThanOrEqualToAnchor:_accessoryContainer.leadingAnchor
-                                                                 constant:-10],
+            // Equal, not at-most. This is the constraint that decides where a
+            // description wraps, and so how tall the row is. At-most left the
+            // width undetermined, and the wrap had to be fed in by hand as
+            // preferredMaxLayoutWidth from -layoutSubviews, after the table had
+            // already asked how tall the cell wanted to be. Determined here,
+            // the engine knows it while it measures.
+            [_labelStack.trailingAnchor constraintEqualToAnchor:_accessoryContainer.leadingAnchor
+                                                      constant:-10],
 
             accessoryTrailingToMargin,
             [_accessoryContainer.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor
@@ -297,18 +315,23 @@ static UIImage *FBPSettingsIcon(NSString *name) {
 }
 
 - (void)layoutSubviews {
-    CGFloat accessoryW = self.accessoryContainer.frame.size.width;
-    if (accessoryW <= 0) accessoryW = 51.0;
-    CGFloat textWidth = self.contentView.layoutMarginsGuide.layoutFrame.size.width
-                        - 29 - 12 - 10 - accessoryW;
-    if (textWidth > 0) {
-        if (self.titleLabel.preferredMaxLayoutWidth != textWidth) {
-            self.titleLabel.preferredMaxLayoutWidth = textWidth;
-        }
-        if (self.descLabel.preferredMaxLayoutWidth != textWidth) {
-            self.descLabel.preferredMaxLayoutWidth = textWidth;
-        }
-    }
+    // No preferredMaxLayoutWidth here any more. It used to be worked out from
+    // accessoryContainer.frame, and that frame was wrong exactly when it
+    // mattered: zero on a cell being laid out for the first time, and on a
+    // reused one the width of the *previous* row's accessory, which
+    // prepareForReuse empties but cannot resize. A switch stood in at 51, the
+    // width it had before iOS 26 widened it.
+    //
+    // So a long description was measured against one width and laid out
+    // against another. It re-wrapped, the row came out a line short, and the
+    // text under the title shifted. It showed on the first row of General,
+    // "Keep Other Apps' Audio", which carries the longest description on the
+    // page, and it moved again on every reloadData, a settings reset included,
+    // because which recycled cell a row was handed decided which width it had
+    // been measured by.
+    //
+    // The stack's trailing constraint says the width now, before the table
+    // asks for a height, and the labels fill it.
     [super layoutSubviews];
 
 #if FBP_DIAG
@@ -364,28 +387,32 @@ static UIImage *FBPSettingsIcon(NSString *name) {
 
 #pragma mark - Base table controller
 
-/// Redrawn at a given point size: a bundle glyph carries its own, and a bar
-/// item shows an image whatever size it arrives at.
-static UIImage *FBPScaledIcon(UIImage *image, CGFloat side) {
-    if (!image) return nil;
-    UIGraphicsImageRenderer *renderer =
-        [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
-    UIImage *scaled = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [image drawInRect:CGRectMake(0, 0, side, side)];
-    }];
-    return [scaled imageWithRenderingMode:image.renderingMode];
-}
-
-@interface FBPBarButtonItem : UIBarButtonItem
-/// YES drops the glass capsule iOS 26 puts behind a bar item.
-@property (nonatomic) BOOL fbpPlain;
-@end
-
-@implementation FBPBarButtonItem
-- (BOOL)hidesSharedBackground { return self.fbpPlain; }
-@end
-
 @interface FBPTableController : UITableViewController
+@end
+
+// A footer that wraps. UIKit's own label sits three points under the card it
+// explains, close enough to read as part of it, so this is the same text in a
+// view of our own with room above it.
+//
+// The width matters more than it looks: an inset-grouped table insets its
+// footer view again, beyond the table's own bounds, so a height worked out
+// from the table width comes up short and the last line is cut off mid-word.
+// The label is told its width here, where it is first known, and the table
+// sizes the view from that.
+static const CGFloat kFBPFooterInsetX = 32.0;
+static const CGFloat kFBPFooterInsetTop = 16.0;
+static const CGFloat kFBPFooterInsetBottom = 8.0;
+
+@interface FBPFooterView : UIView
+@property (nonatomic, strong) UILabel *label;
+@end
+
+@implementation FBPFooterView
+- (void)layoutSubviews {
+    self.label.preferredMaxLayoutWidth =
+        CGRectGetWidth(self.bounds) - (kFBPFooterInsetX * 2);
+    [super layoutSubviews];
+}
 @end
 
 @implementation FBPTableController
@@ -400,6 +427,14 @@ static UIImage *FBPScaledIcon(UIImage *image, CGFloat side) {
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.view.backgroundColor = FBPPanelColor();
     self.view.tintColor = FBPTintColor();
+
+    // Turn off self-sizing for headers and footers. Left on, UIKit sizes a
+    // footer from its own constraints before the container has a width, so the
+    // label measures as one long line and the text is cut off; zero here makes
+    // it ask the delegate instead, which measures the string against the real
+    // table width.
+    self.tableView.estimatedSectionHeaderHeight = 0;
+    self.tableView.estimatedSectionFooterHeight = 44;
 
     // In a UITableViewController self.view *is* the table, so the panel colour has
     // to live on the table itself — setting it clear let the cards show for a
@@ -431,18 +466,9 @@ static UIImage *FBPScaledIcon(UIImage *image, CGFloat side) {
     self.navigationController.navigationBar.tintColor = FBPTintColor();
 
     // The repository sits opposite the back button on every page, so it is
-    // reachable from wherever the user happens to be. The artwork is 40pt
-    // square, which a bar item would otherwise show at its full size.
-    UIImage *mark = [FBPScaledIcon(FBPSettingsIcon(@"github"), 22)
-        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    FBPBarButtonItem *repository =
-        [[FBPBarButtonItem alloc] initWithImage:mark style:UIBarButtonItemStylePlain
-                                         target:self action:@selector(openRepository)];
-    // The glyph is a disc with the mark cut out of it, so the icon colour paints
-    // the disc, the way the about card carries it.
-    repository.tintColor = FBPIconColor();
-    repository.fbpPlain = YES;
-    self.navigationItem.rightBarButtonItem = repository;
+    // reachable from wherever the user happens to be.
+    self.navigationItem.rightBarButtonItem =
+        FBPRepositoryBarButtonItem(self, @selector(openRepository));
 }
 
 - (void)openRepository {
@@ -450,21 +476,61 @@ static UIImage *FBPScaledIcon(UIImage *image, CGFloat side) {
     if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
 }
 
-#pragma mark Spacing (tight, even gaps between cards)
+#pragma mark Spacing (even gaps between cards)
 
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    return section == 0 ? 4 : 12;
+    // Twelve points left two cards reading as one card with a seam. The first
+    // section keeps a small inset because the navigation bar is already the
+    // space above it.
+    return section == 0 ? 4 : 22;
 }
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
     return [[UIView alloc] init];
 }
+- (NSString *)fbp_footerTextInSection:(NSInteger)section tableView:(UITableView *)tableView {
+    if (![self respondsToSelector:@selector(tableView:titleForFooterInSection:)]) return nil;
+    return [(id<UITableViewDataSource>)self tableView:tableView
+                              titleForFooterInSection:section];
+}
+
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
-    if ([self respondsToSelector:@selector(tableView:titleForFooterInSection:)]) {
-        NSString *footer = [(id<UITableViewDataSource>)self tableView:tableView
-                                             titleForFooterInSection:section];
-        if (footer.length) return UITableViewAutomaticDimension;
-    }
-    return CGFLOAT_MIN;
+    NSString *footer = [self fbp_footerTextInSection:section tableView:tableView];
+    return footer.length ? UITableViewAutomaticDimension : CGFLOAT_MIN;
+}
+
+- (UIView *)tableView:(UITableView *)tableView viewForFooterInSection:(NSInteger)section {
+    NSString *text = [self fbp_footerTextInSection:section tableView:tableView];
+    if (!text.length) return nil;
+
+    FBPFooterView *container = [[FBPFooterView alloc] init];
+    UILabel *label = [[UILabel alloc] init];
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    label.numberOfLines = 0;
+    label.font = FBPFont(13, UIFontWeightRegular);
+    label.textColor = UIColor.secondaryLabelColor;
+    label.text = text;
+    // Tell the label its width before the table measures the view. Left to
+    // layoutSubviews alone this arrives after the height is already fixed, and
+    // the label is then squeezed a line short. The table's own layout margins
+    // are the inset-grouped section inset, so this is the width the label will
+    // actually get rather than a guess at it.
+    label.preferredMaxLayoutWidth = CGRectGetWidth(tableView.bounds)
+                                  - tableView.layoutMargins.left
+                                  - tableView.layoutMargins.right
+                                  - (kFBPFooterInsetX * 2);
+    container.label = label;
+    [container addSubview:label];
+    [NSLayoutConstraint activateConstraints:@[
+        [label.topAnchor constraintEqualToAnchor:container.topAnchor
+                                        constant:kFBPFooterInsetTop],
+        [label.bottomAnchor constraintEqualToAnchor:container.bottomAnchor
+                                           constant:-kFBPFooterInsetBottom],
+        [label.leadingAnchor constraintEqualToAnchor:container.leadingAnchor
+                                            constant:kFBPFooterInsetX],
+        [label.trailingAnchor constraintEqualToAnchor:container.trailingAnchor
+                                             constant:-kFBPFooterInsetX],
+    ]];
+    return container;
 }
 
 #pragma mark Cell configuration (shared)
@@ -521,7 +587,16 @@ static CGFloat FBPTitleFontSize(NSString *text, CGFloat availableWidth) {
 
     UIImage *icon = FBPSettingsIcon(row[kRowIcon]);
     cell.iconView.image = icon;
-    cell.iconView.tintColor = FBPIconColor();
+    // A status glyph carries its own colour: on this page the green or red is
+    // the answer, so it must not take the shared icon tint.
+    UIColor *iconTint = row[kRowIconTint];
+    if (iconTint) {
+        UIImage *status = [UIImage fbp_symbolNamed:row[kRowIcon]
+                                              size:23
+                                            weight:UIImageSymbolWeightSemibold];
+        if (status) cell.iconView.image = status;
+    }
+    cell.iconView.tintColor = iconTint ?: FBPIconColor();
 
     NSString *type = row[kRowType];
     [cell setSliderMode:[type isEqualToString:kTypeSlider]];
@@ -599,11 +674,17 @@ static CGFloat FBPTitleFontSize(NSString *text, CGFloat availableWidth) {
                            [row[kRowKey] isEqualToString:kActionLanguage] ||
                            [row[kRowKey] isEqualToString:kActionDownloads] ||
                            [row[kRowKey] isEqualToString:kActionWelcome];
-        if (showChevron) {
+        NSString *glyph = row[kRowGlyph];
+        if (showChevron || glyph.length) {
+            NSString *symbol = glyph.length ? glyph
+                             : (isPicker ? @"chevron.up.chevron.down" : @"chevron.right");
             UIImageView *chevron = [[UIImageView alloc] initWithImage:
-                [UIImage fbp_symbolNamed:(isPicker ? @"chevron.up.chevron.down" : @"chevron.right")
-                                    size:13 weight:UIImageSymbolWeightSemibold]];
-            chevron.tintColor = UIColor.tertiaryLabelColor;
+                [UIImage fbp_symbolNamed:symbol
+                                    size:(glyph.length ? 18 : 13)
+                                  weight:UIImageSymbolWeightSemibold]];
+            // The info glyph is an invitation rather than a hint of depth, so
+            // it takes the tint colour the rest of the panel uses for actions.
+            chevron.tintColor = glyph.length ? FBPTintColor() : UIColor.tertiaryLabelColor;
             [chevron setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             [chevron setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             [pieces addObject:chevron];
@@ -774,6 +855,88 @@ static NSDictionary *FBPSection(NSString *footer, NSArray *rows) {
     return s;
 }
 
+/// A check's own sub-checks as rows, or nil when it has none. Used for the
+/// entitlement list, where the page is the breakdown rather than a repeat.
+static NSArray *FBPNotifyCheckRows(FBPNotifyCheck *check) {
+    if (!check.children.count) return nil;
+    NSMutableArray *rows = [NSMutableArray array];
+    for (FBPNotifyCheck *child in check.children) {
+        NSString *icon = @"questionmark.circle.fill";
+        UIColor *tint = UIColor.systemGrayColor;
+        if (child.state == FBPNotifyStatePass) {
+            icon = @"checkmark.seal.fill";
+            tint = UIColor.systemGreenColor;
+        } else if (child.state == FBPNotifyStateFail) {
+            icon = @"xmark.seal.fill";
+            tint = UIColor.systemRedColor;
+        }
+        NSMutableDictionary *row =
+            [FBPInfoRow(child.title, child.value, icon, nil) mutableCopy];
+        row[kRowIconTint] = tint;
+        // The entitlement's own key, so the page names what it actually read.
+        row[kRowDesc] = child.detail;
+        [rows addObject:row];
+    }
+    return rows;
+}
+
+/// The notification diagnostics, one row per check. A tick or a cross for the
+/// icon, so the row that is wrong is the one the eye lands on; a check that
+/// could not be answered says so rather than showing either.
+static NSArray *FBPNotifyDiagnosticSections(void) {
+    NSArray<FBPNotifyCheck *> *checks = [FBPNotifyDiagnostics checks];
+    NSMutableArray *rows = [NSMutableArray array];
+    for (FBPNotifyCheck *check in checks) {
+        NSString *icon = @"questionmark.circle.fill";
+        UIColor *tint = UIColor.systemGrayColor;
+        if (check.state == FBPNotifyStatePass) {
+            icon = @"checkmark.seal.fill";
+            tint = UIColor.systemGreenColor;
+        } else if (check.state == FBPNotifyStateFail) {
+            icon = @"xmark.seal.fill";
+            tint = UIColor.systemRedColor;
+        }
+        // The same status, repeated at the top of its own page so the
+        // explanation below it has something to be about.
+        NSMutableDictionary *statusRow =
+            [FBPInfoRow(check.title, check.value, icon, nil) mutableCopy];
+        statusRow[kRowIconTint] = tint;
+
+        // The value goes on the second line rather than in the accessory: a
+        // group identifier is far too long to sit beside the title, and the
+        // trailing space belongs to the info glyph.
+        [rows addObject:@{
+            kRowType : kTypeCategory,
+            kRowTitle : check.title,
+            kRowDesc : check.value,
+            kRowIcon : icon,
+            kRowIconTint : tint,
+            kRowGlyph : @"info.circle.fill",
+            kRowCategory : @[ FBPSection(check.detail,
+                                         FBPNotifyCheckRows(check) ?: @[ statusRow ]) ],
+        }];
+    }
+    // The card ends where the checks end. One footer carries the page, under
+    // the export row, rather than a line of prose between every card.
+    NSString *footer = [NSString stringWithFormat:@"%@\n\n%@",
+                                 [FBPNotifyDiagnostics summaryOf:checks],
+                                 FBPL(@"footer.notifyexport")];
+    NSMutableArray *actions = [NSMutableArray arrayWithObject:
+        FBPActionRow(kActionNotifyExport, FBPL(@"row.notifyexport.title"),
+                     FBPL(@"row.notifyexport.desc"), @"square.and.arrow.up", NO)];
+#if FBP_DIAG
+    // Deliberately not localized: a diagnostic build is ours, and a string
+    // nobody outside this room reads does not belong in seventeen catalogs.
+    [actions addObject:FBPActionRow(kActionNotifyTest, @"Send Test Notification",
+                                    @"Posts one through the app's own notification centre.",
+                                    @"bell.badge.fill", NO)];
+#endif
+    return @[
+        FBPSection(nil, rows),
+        FBPSection(footer, actions),
+    ];
+}
+
 /// The "Request Permission" row: a title with a trailing pill that asks for (or
 /// reports) add-only Photos access, so a save that Photos refused can be put
 /// right from the Downloads page itself.
@@ -861,20 +1024,30 @@ static NSArray<NSDictionary *> *FBPCategoryCatalog(void) {
             ]),
             FBPSection(nil, @[
                 FBPSwitchRow(FBPKeyNoRecs, FBPL(@"row.norecs.title"), FBPL(@"row.norecs.desc"), @"magic"),
-                FBPSwitchRow(FBPKeyNoReels, FBPL(@"row.noreels.title"), nil, @"reels"),
-                FBPSwitchRow(FBPKeyNoReelsRecommended, FBPL(@"row.noreelsrecommended.title"), FBPL(@"row.noreelsrecommended.desc"), @"reels"),
-                FBPSwitchRow(FBPKeyNoReelsSearchBar, FBPL(@"row.noreelssearchbar.title"), FBPL(@"row.noreelssearchbar.desc"), @"reels"),
-                FBPSwitchRow(FBPKeyNoReelsCards, FBPL(@"row.noreelscards.title"), FBPL(@"row.noreelscards.desc"), @"reels"),
-                FBPSwitchRow(FBPKeyNoReelsFollow, FBPL(@"row.noreelsfollow.title"), FBPL(@"row.noreelsfollow.desc"), @"reels"),
                 FBPSwitchRow(FBPKeyNoThreads, FBPL(@"row.nothreads.title"), FBPL(@"row.nothreads.desc"), @"at"),
             ]),
-            FBPSection(FBPL(@"footer.feedClutter"), @[
+            FBPSection(nil, @[
                 FBPSwitchRow(FBPKeyNoPYMK, FBPL(@"row.nopymk.title"), nil, @"people"),
                 FBPSwitchRow(FBPKeyNoGroupSuggestions, FBPL(@"row.nogroups.title"), nil, @"group"),
                 FBPSwitchRow(FBPKeyNoSuggestedPages, FBPL(@"row.nosuggestedpages.title"), nil, @"group"),
                 FBPSwitchRow(FBPKeyNoSurveys, FBPL(@"row.nosurveys.title"), FBPL(@"row.nosurveys.desc"), @"magic"),
                 FBPSwitchRow(FBPKeyNoCommentProductBanner, FBPL(@"row.nocommentbanner.title"), FBPL(@"row.nocommentbanner.desc"), @"ads"),
                 FBPSwitchRow(FBPKeyNoCommentEmojiBar, FBPL(@"row.nocommentemojibar.title"), FBPL(@"row.nocommentemojibar.desc"), @"ads"),
+                FBPSwitchRow(FBPKeyAllComments, FBPL(@"row.allcomments.title"), FBPL(@"row.allcomments.desc"), @"eye"),
+            ]),
+        ]},
+        @{ kRowTitle : FBPL(@"cat.reels.title"), kRowDesc : FBPL(@"cat.reels.summary"),
+           kRowIcon : @"reels", kRowCategory : @[
+            FBPSection(nil, @[
+                FBPSwitchRow(FBPKeyNoReels, FBPL(@"row.noreels.title"), nil, @"reels"),
+                FBPSwitchRow(FBPKeyNoReelsRecommended, FBPL(@"row.noreelsrecommended.title"), FBPL(@"row.noreelsrecommended.desc"), @"reels"),
+                FBPSwitchRow(FBPKeyNoReelsSearchBar, FBPL(@"row.noreelssearchbar.title"), FBPL(@"row.noreelssearchbar.desc"), @"reels"),
+                FBPSwitchRow(FBPKeyNoReelsCards, FBPL(@"row.noreelscards.title"), FBPL(@"row.noreelscards.desc"), @"reels"),
+                FBPSwitchRow(FBPKeyNoReelsFollow, FBPL(@"row.noreelsfollow.title"), FBPL(@"row.noreelsfollow.desc"), @"reels"),
+            ]),
+            FBPSection(nil, @[
+                FBPSwitchRow(FBPKeyReelsPiPEnabled, FBPL(@"row.reelspip.title"), FBPL(@"row.reelspip.desc"), @"pip.enter"),
+                FBPSwitchRow(FBPKeyReelsCinema, FBPL(@"row.reelscinema.title"), FBPL(@"row.reelscinema.desc"), @"reels"),
             ]),
         ]},
         @{ kRowTitle : FBPL(@"cat.confirm.title"), kRowDesc : FBPL(@"cat.confirm.summary"),
@@ -953,6 +1126,7 @@ static NSArray<NSDictionary *> *FBPCategoryCatalog(void) {
         @{ kRowTitle : FBPL(@"cat.general.title"), kRowDesc : FBPL(@"cat.general.summary"),
            kRowIcon : @"setting", kRowCategory : @[
             FBPSection(nil, @[
+                FBPSwitchRow(FBPKeyAudioFocus, FBPL(@"row.audiofocus.title"), FBPL(@"row.audiofocus.desc"), @"speaker.wave.2.fill"),
                 FBPSwitchRow(FBPKeyLinksInSafari, FBPL(@"row.linksinsafari.title"), FBPL(@"row.linksinsafari.desc"), @"safari.fill"),
                 FBPActionRow(kActionLanguage, FBPL(@"row.language.title"), nil, @"globe", NO),
             ]),
@@ -967,6 +1141,16 @@ static NSArray<NSDictionary *> *FBPCategoryCatalog(void) {
                 FBPActionRow(kActionReset, FBPL(@"row.reset.title"), nil, @"arrow.counterclockwise", YES),
             ]),
         ]},
+        @{ kRowTitle : FBPL(@"cat.notify.title"), kRowDesc : FBPL(@"cat.notify.summary"),
+           kRowIcon : @"bell.badge.fill",
+           kRowCategory : [@[
+            FBPSection(nil, @[
+                FBPSwitchRow(FBPKeyNotifFlatList, FBPL(@"row.notifunfold.title"),
+                             FBPL(@"row.notifunfold.desc"), @"list.bullet"),
+                FBPSwitchRow(FBPKeyNotifNewestFirst, FBPL(@"row.notifnewest.title"),
+                             FBPL(@"row.notifnewest.desc"), @"arrow.up.arrow.down"),
+            ]),
+           ] arrayByAddingObjectsFromArray:FBPNotifyDiagnosticSections()] },
         @{ kRowTitle : FBPL(@"cat.logs.title"), kRowDesc : FBPL(@"cat.logs.summary"),
            kRowIcon : @"ladybug.fill", kRowCategory : @[
             FBPSection(nil, @[
@@ -978,6 +1162,10 @@ static NSArray<NSDictionary *> *FBPCategoryCatalog(void) {
 #if FBP_DIAG
                 FBPSwitchRow(FBPKeyOLEDGreyDiag, FBPL(@"row.oledgreydiag.title"),
                              FBPL(@"row.oledgreydiag.desc"), @"ladybug.fill"),
+                FBPSwitchRow(FBPKeyLogFeedUnits, FBPL(@"row.logfeedunits.title"),
+                             FBPL(@"row.logfeedunits.desc"), @"ladybug.fill"),
+                FBPSwitchRow(FBPKeyLogKeychain, FBPL(@"row.logkeychain.title"),
+                             FBPL(@"row.logkeychain.desc"), @"ladybug.fill"),
 #endif
             ]),
             FBPSection(nil, @[
@@ -994,21 +1182,44 @@ static NSArray<NSDictionary *> *FBPCategoryCatalog(void) {
 /// the user is actually reading, rather than the order they happen to be
 /// written in above.
 ///
-/// Sorted here and not by reordering the catalog, because the catalog is
-/// written in the order the features were built and the titles are translated:
-/// A to Z in English is not A to Z in Arabic or Japanese, so the order has to
-/// be decided after the strings are resolved. -localizedStandardCompare: is the
-/// comparison the Finder sorts filenames with, which is the one that treats
-/// case, accents and digits the way the current language expects.
+/// Ordered here and not by reordering the catalog, because the catalog is
+/// written in the order the features were built. The order below is the one
+/// the page should read in: what the app shows you, then what it asks and
+/// tells you, then what you keep, then how it looks, and the housekeeping
+/// last. Alphabetical put Appearance above Ads and Logs in the middle, which
+/// is an order nobody chose.
+///
+/// Keyed on the glyph rather than the title, because titles are translated and
+/// a fixed order must not depend on the language. A category missing from the
+/// list below sorts to the end rather than disappearing.
 ///
 /// Nothing depends on the position: a pushed page is matched back to its
 /// category by glyph (see -reloadCurrentCategory), never by index.
 static NSArray<NSDictionary *> *FBPCategories(void) {
+    static NSArray<NSString *> *order;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        order = @[
+            @"ads",                  // what the feed shows you
+            @"reels",
+            @"incognito",            // stories
+            @"alert",                // what it asks before acting
+            @"bell.badge.fill",      // what it tells you
+            @"download",             // what you keep
+            @"magic",                // how it looks
+            @"line.3.horizontal",    // sidebar
+            @"crown.fill",           // the subscription preview
+            @"setting",              // general
+            @"ladybug.fill",         // diagnostics, last
+        ];
+    });
+
     return [FBPCategoryCatalog() sortedArrayUsingComparator:
         ^NSComparisonResult(NSDictionary *first, NSDictionary *second) {
-        NSString *left = first[kRowTitle];
-        NSString *right = second[kRowTitle];
-        return [left localizedStandardCompare:right];
+        NSUInteger left = [order indexOfObject:first[kRowIcon]];
+        NSUInteger right = [order indexOfObject:second[kRowIcon]];
+        if (left == right) return NSOrderedSame;
+        return left < right ? NSOrderedAscending : NSOrderedDescending;
     }];
 }
 
@@ -1056,6 +1267,11 @@ static NSArray<NSDictionary *> *FBPCategories(void) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSDictionary *row = [self rowsInSection:indexPath.section][indexPath.row];
+    if (row[kRowCategory]) {
+        [self.navigationController pushViewController:
+            [[FBPSettingsDetailController alloc] initWithCategory:row] animated:YES];
+        return;
+    }
     if (![row[kRowType] isEqualToString:kTypeAction]) return;
     // A frozen row already refuses the touch through userInteractionEnabled;
     // this is the guard for anything that reaches the delegate another way,
@@ -1082,6 +1298,14 @@ static NSArray<NSDictionary *> *FBPCategories(void) {
         [self confirmReset];
     } else if ([action isEqualToString:kActionLogExport]) {
         [self exportLogs];
+    } else if ([action isEqualToString:kActionNotifyExport]) {
+        [self exportNotificationReport];
+#if FBP_DIAG
+    } else if ([action isEqualToString:kActionNotifyTest]) {
+        [FBPNotifyDiagnostics sendTestNotification:^(NSString *message, BOOL ok) {
+            [FBPToastManager.shared showMessage:message success:ok];
+        }];
+#endif
     } else if ([action isEqualToString:kActionLogClear]) {
         FBPLogClear();
         // Rebuild the page so the "Recorded Lines" row drops to 0 at once, instead
@@ -1204,6 +1428,22 @@ static NSArray<NSDictionary *> *FBPCategories(void) {
     NSURL *file = FBPLogWriteExportFile();
     if (!file) {
         [FBPToastManager.shared showMessage:FBPL(@"toast.logEmpty") success:NO];
+        return;
+    }
+    UIActivityViewController *share =
+        [[UIActivityViewController alloc] initWithActivityItems:@[file] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = self.view;
+    share.popoverPresentationController.sourceRect =
+        CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 0, 0);
+    [self presentViewController:share animated:YES completion:nil];
+}
+
+// The same checks the page shows, as a file: a bug report is easier to read
+// than a screenshot, and the JSON keeps the entitlement strings exact.
+- (void)exportNotificationReport {
+    NSURL *file = [FBPNotifyDiagnostics writeReportFile];
+    if (!file) {
+        [FBPToastManager.shared showMessage:FBPL(@"toast.notifyExportFailed") success:NO];
         return;
     }
     UIActivityViewController *share =
@@ -1375,11 +1615,16 @@ static NSArray<NSDictionary *> *FBPCategories(void) {
     NSString *fbVersion =
         [NSBundle.mainBundle objectForInfoDictionaryKey:@"FBAppVersion"]
         ?: [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]
-        ?: @"—";
+        ?: FBPL(@"common.unknown");
     NSString *plusVersion = FBP_VERSION;
-    NSString *osVersion = [NSString stringWithFormat:@"%@ %@",
-                           UIDevice.currentDevice.systemName,
-                           UIDevice.currentDevice.systemVersion];
+
+    // The system names itself: iOS, iPadOS, visionOS, tvOS. Taking the name
+    // from the device rather than writing one in means the row is right on
+    // every platform the app runs on, and the value stays just the number
+    // instead of repeating the name beside it.
+    NSString *osName = UIDevice.currentDevice.systemName ?: FBPL(@"common.unknown");
+    NSString *osTitle = [NSString stringWithFormat:FBPL(@"info.osVersion"), osName];
+    NSString *osVersion = UIDevice.currentDevice.systemVersion ?: @"";
 
     _sections = @[
         categoryRows,
@@ -1392,7 +1637,7 @@ static NSArray<NSDictionary *> *FBPCategories(void) {
             FBPInfoRow(FBPL(@"info.telegram"), @"@ReFacebookPlus", @"telegram", kTelegramURL),
             FBPInfoRow(FBPL(@"info.fbPlusVersion"), plusVersion, @"logo", nil),
             FBPInfoRow(FBPL(@"info.fbVersion"), fbVersion, @"facebook", nil),
-            FBPInfoRow(FBPL(@"info.iosVersion"), osVersion, @"gear", nil),
+            FBPInfoRow(osTitle, osVersion, @"gear", nil),
             FBPInfoRow(FBPL(@"info.deviceName"), FBPDeviceDisplayName(), @"iphone", nil),
         ],
         // Several options only take effect on a fresh launch, so this sits right

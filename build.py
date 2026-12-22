@@ -118,8 +118,9 @@ class Paths:
         env = dict(os.environ)
         env["THEOS"] = self.theos()
         if debug:
-            # The Makefile's own diagnostic switch; there is no FBP_EXTRA_CFLAGS
-            # or version-suffix knob, so a debug build keeps the release names.
+            # The Makefile's own diagnostic switch. Theos has no version-suffix
+            # knob, so the artifacts are renamed on this side instead: see
+            # build_suffix().
             env["FBP_DIAG"] = "1"
         return env
 
@@ -214,6 +215,18 @@ class IconPlist:
         return out_path
 
 
+def build_suffix(debug):
+    """What marks a debug artifact apart from a release one.
+
+    A diagnostic build logs push shapes and payloads and carries the on-device
+    inspector, so handing one out as a release is a real mistake, and the file
+    name is the last place it can be caught before install. FBPNotifyBridge.dylib
+    keeps its plain name whatever the build: the appex loads it by that name,
+    written into its load command.
+    """
+    return "-Debug" if debug else ""
+
+
 class TweakBuilder:
     # Per-scheme `make package` + the versioned rename to
     # packages/Facebook-Plus-v<version>-<label>.deb. Each entry is
@@ -247,7 +260,8 @@ class TweakBuilder:
         self.version = control.version
 
     def output_deb(self, label):
-        return self.paths.packages / ("Facebook-Plus-v" + self.version + "-" + label + ".deb")
+        return self.paths.packages / ("Facebook-Plus-v" + self.version + "-" + label +
+                                      build_suffix(self.debug) + ".deb")
 
     def clean_packages(self):
         # Every run starts from an empty packages/: a stale artifact next to a
@@ -307,7 +321,8 @@ class TweakBuilder:
         if not dylib.is_file() or not bundle.is_dir():
             raise SystemExit("error: .theos/obj/FacebookPlus.{dylib,bundle} missing — "
                              "build a scheme before the TrollFools zip.")
-        out = self.paths.packages / ("Facebook-Plus-v" + self.version + "-TrollFools.zip")
+        out = self.paths.packages / ("Facebook-Plus-v" + self.version + "-TrollFools" +
+                                     build_suffix(self.debug) + ".zip")
         if out.exists():
             out.unlink()
         Log.section()
@@ -493,22 +508,52 @@ class NSEBridge:
 
 class Inspector:
     # The on-device inspector a --debug IPA carries, so the sideloaded phone —
-    # which cannot be reached over SSH — can be read live. Its own releases are
-    # the source of truth: the copy in test/ is used only when it is the one the
-    # latest release names, so a build never quietly ships a stale inspector.
-    # Losing the network costs freshness, then the inspector, never the build.
+    # which cannot be reached over SSH — can be read live.
+    #
+    # The newer of the two wins: whatever sits in test/ against whatever the
+    # latest release names. The inspector is developed alongside this tweak, so
+    # the copy wanted for a build is often newer than any release and must not
+    # be passed over; equally, once a release overtakes it, that is the one to
+    # fetch. Only the version decides, so a local copy is never kept merely for
+    # being local, nor replaced merely for being unreleased.
     LATEST = "https://api.github.com/repos/shajon-dev/FLEXing-MCP/releases/latest"
 
     def __init__(self, paths):
         self.dir = paths.ipa_in.parent
 
-    # Only the offline fallback, so the ordering is by name.
-    # shortcut: v1.5.9 sorts above v1.5.10, upgrade when a tenth patch ships.
+    # Every run of digits in the name, compared as numbers: this now decides
+    # what gets injected rather than only standing in for a lost network, and
+    # sorting by name would read v1.5.10 as older than v1.5.9 and ship the
+    # wrong inspector.
+    @staticmethod
+    def _version(deb):
+        name = deb.name if isinstance(deb, Path) else str(deb)
+        return tuple(int(run) for run in re.findall(r"\d+", name)) or (0,)
+
     def _newest_local(self):
-        debs = sorted(self.dir.glob("FLEXing-MCP*.deb"))
+        debs = list(self.dir.glob("FLEXing-MCP*.deb"))
         rootless = [deb for deb in debs if deb.name.endswith("-rootless.deb")]
         chosen = rootless or debs
-        return chosen[-1] if chosen else None
+        return max(chosen, key=self._version) if chosen else None
+
+    # Leave one inspector behind, the one this build just used. The others are
+    # downloadable again from the releases, and keeping a drawer of them is how
+    # a build ends up injecting a version nobody meant: two copies a patch apart
+    # read as interchangeable from the file name alone. Keyed on the file that
+    # was chosen rather than on the highest version string, so pruning can never
+    # delete the copy the next build is about to look for.
+    def _prune(self, keep):
+        if not keep:
+            return
+        for deb in sorted(self.dir.glob("FLEXing-MCP*.deb")):
+            if deb == keep:
+                continue
+            try:
+                deb.unlink()
+                Log.info("Removed the superseded inspector: " + deb.name)
+            except OSError as error:
+                # Never worth failing a build over: the stale copy is unused.
+                Log.warn("Could not remove " + deb.name + " (" + str(error) + ")")
 
     # Anonymous GitHub API calls are capped at sixty an hour for the whole
     # machine, which a day of builds and issue work exhausts. gh is already a
@@ -554,11 +599,17 @@ class Inspector:
         return asset["name"], asset["browser_download_url"]
 
     def deb(self):
+        chosen = self._choose()
+        self._prune(chosen)
+        return chosen
+
+    def _choose(self):
         local = self._newest_local()
 
         try:
             name, url = self._latest_asset()
         except Exception as error:
+            # Losing the network costs freshness, never the build.
             if local:
                 Log.warn("Could not reach the inspector's releases (" + str(error) +
                          "); using " + local.name + ", which may be behind.")
@@ -567,12 +618,18 @@ class Inspector:
                      "); building the debug IPA without it.")
             return None
 
+        # Equal versions keep the local copy: a release and a local build of the
+        # same version are the same source, and fetching would only replace it
+        # with a differently signed copy of itself.
+        if local and self._version(local) >= self._version(name):
+            return local
+
         target = self.dir / name
         if target.is_file():
             return target
 
         if local:
-            Log.info(local.name + " is not the current release.")
+            Log.info(local.name + " is behind the current release.")
 
         try:
             Log.info("Fetching the inspector: " + name)
@@ -619,7 +676,8 @@ class IpaInjector:
             raise SystemExit("error: cyan not found — install it with 'pip install --user cyan' (pyzule-rw).")
 
         fb_version = IpaVersion.read(self.paths.ipa_in)
-        ipa_out = self.paths.packages / ("Facebook-Plus-v" + fb_version + "-rootless.ipa")
+        ipa_out = self.paths.packages / ("Facebook-Plus-v" + fb_version + "-rootless" +
+                                         build_suffix(self.debug) + ".ipa")
         if ipa_out.exists():
             ipa_out.unlink()
 

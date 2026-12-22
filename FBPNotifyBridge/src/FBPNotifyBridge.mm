@@ -15,6 +15,8 @@
 // binary has no guaranteed rpath.
 
 #import <Foundation/Foundation.h>
+#import <UserNotifications/UserNotifications.h>
+#import <Security/Security.h>
 #import <objc/runtime.h>
 
 #import "Header.h"
@@ -103,6 +105,85 @@
 
 	PILog(@"failed to construct valid URL for suite '%@' in app group container", suiteName);
 	return [self initFBPWithSuiteName:suiteName container:container];
+}
+
+@end
+
+#pragma mark - Suppression, which this build has to do for itself
+
+// Set when Facebook posts a notification of its own while handling a push.
+// Emptied content then means "I have replaced this one", and the push's own
+// text is a duplicate worth taking down. Emptied content with nothing posted
+// means the opposite, and removing anything would leave the user with no
+// notification at all.
+static BOOL gFBPPostedOwnNotification = NO;
+
+@interface UNUserNotificationCenter (FBPNotifyBridge)
+- (void)fbp_addNotificationRequest:(UNNotificationRequest *)request
+             withCompletionHandler:(void (^)(NSError *))completionHandler;
+@end
+
+@implementation UNUserNotificationCenter (FBPNotifyBridge)
+
+// After the exchange this selector is the original implementation.
+- (void)fbp_addNotificationRequest:(UNNotificationRequest *)request
+             withCompletionHandler:(void (^)(NSError *))completionHandler {
+	gFBPPostedOwnNotification = YES;
+	[self fbp_addNotificationRequest:request withCompletionHandler:completionHandler];
+}
+
+@end
+
+@interface FBPBridgeNotificationService: NSObject
+- (void)fbp_bridgeDidReceiveNotificationRequest:(UNNotificationRequest *)request
+                             withContentHandler:(void (^)(UNNotificationContent *))handler;
+@end
+
+@implementation FBPBridgeNotificationService
+
+// After the exchange this selector is Facebook's own implementation.
+- (void)fbp_bridgeDidReceiveNotificationRequest:(UNNotificationRequest *)request
+                             withContentHandler:(void (^)(UNNotificationContent *))handler {
+	gFBPPostedOwnNotification = NO;
+	UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+	NSString *identifier = request.identifier;
+	UNNotificationContent *incoming = request.content;
+
+	[self fbp_bridgeDidReceiveNotificationRequest:request
+	                           withContentHandler:^(UNNotificationContent *finalContent) {
+		BOOL emptied = !finalContent.title.length &&
+		               !finalContent.subtitle.length &&
+		               !finalContent.body.length;
+		// Anything with text in it is what the user should see.
+		if (!emptied) {
+			if (handler) handler(finalContent);
+			return;
+		}
+		// Emptied, and Facebook posted nothing to replace it: hand back what
+		// the push arrived with, so there is still a notification. Generic
+		// text is poor, but silence is worse.
+		if (!gFBPPostedOwnNotification) {
+			if (handler) handler(incoming);
+			return;
+		}
+		// Emptied after Facebook posted its own: this one is the duplicate it
+		// expected iOS to drop. Deliver it quietly and take it down.
+		UNMutableNotificationContent *quiet = [incoming mutableCopy];
+		quiet.sound = nil;
+		if (@available(iOS 15.0, *)) {
+			quiet.interruptionLevel = UNNotificationInterruptionLevelPassive;
+		}
+		if (handler) handler(quiet);
+		// Delivery is asynchronous: the first attempt keeps the flash short,
+		// the later ones catch a slow one.
+		for (NSNumber *delay in @[ @0.1, @0.3, @1.0, @3.0 ]) {
+			dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+			                             (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+			               dispatch_get_main_queue(), ^{
+				[center removeDeliveredNotificationsWithIdentifiers:@[ identifier ]];
+			});
+		}
+	}];
 }
 
 @end
@@ -205,7 +286,9 @@ __attribute__((constructor)) static void FBPNotifyBridgeInit() {
 						@selector(_initWithSuiteName:container:),
 						@selector(initFBPWithSuiteName:container:));
 
-#if FBP_DIAG
+		// Read from the extension's own Info.plist rather than written in: a
+		// Facebook update is free to rename the class, and the fallback is
+		// only there for a build whose plist cannot be read.
 		NSDictionary *extension = NSBundle.mainBundle.infoDictionary[@"NSExtension"];
 		NSString *principal = [extension isKindOfClass:NSDictionary.class]
 		                          ? extension[@"NSExtensionPrincipalClass"]
@@ -216,6 +299,29 @@ __attribute__((constructor)) static void FBPNotifyBridgeInit() {
 		FBPDiagLog(@"notification service class: %@ (from %@)",
 		           service ? NSStringFromClass(service) : @"(not found)",
 		           principal.length ? @"Info.plist" : @"fallback name");
+
+		// Noticing Facebook's own posts is what tells an emptied content apart
+		// from a replaced one, so it is installed before the service hook.
+		fbpExchange([UNUserNotificationCenter class],
+		            @selector(addNotificationRequest:withCompletionHandler:),
+		            @selector(fbp_addNotificationRequest:withCompletionHandler:));
+
+		if (service) {
+			Method donor = class_getInstanceMethod(
+				[FBPBridgeNotificationService class],
+				@selector(fbp_bridgeDidReceiveNotificationRequest:withContentHandler:));
+			if (donor) {
+				class_addMethod(service,
+				                @selector(fbp_bridgeDidReceiveNotificationRequest:withContentHandler:),
+				                method_getImplementation(donor),
+				                method_getTypeEncoding(donor));
+				fbpExchange(service,
+				            @selector(didReceiveNotificationRequest:withContentHandler:),
+				            @selector(fbp_bridgeDidReceiveNotificationRequest:withContentHandler:));
+			}
+		}
+
+#if FBP_DIAG
 
 		// Grafted on first: fbpExchange needs both methods on the same class.
 		if (service) {

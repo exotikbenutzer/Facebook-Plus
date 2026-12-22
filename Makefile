@@ -23,6 +23,7 @@ FacebookPlus_FILES = \
 	src/Core/FBPPrefs.m \
 	src/Core/FBPResources.m \
 	src/Core/FBPTrace.m \
+	src/Core/FBPForce.m \
 	src/Core/FBPEntry.xm \
 	src/UI/Alert/FBPAlert.m \
 	src/UI/Toast/FBPToastWindow.m \
@@ -40,7 +41,8 @@ FacebookPlus_FILES = \
 	src/Features/Feed/FBPFeedHooks.xm \
 	src/Features/Feed/FBPFeedSurveyHooks.xm \
 	src/Features/Ads/FBPAdsHooks.xm \
-	src/Features/Audio/FBPBackgroundMusic.xm \
+	src/Features/Audio/FBPAudioFocus.xm \
+	src/Features/Audio/FBPBackgroundPlay.xm \
 	src/Features/Comments/FBPCommentHooks.xm \
 	src/Features/Reels/FBPReelsSurveyHooks.xm \
 	src/Features/Reels/FBPReelsMidCardHooks.xm \
@@ -67,12 +69,16 @@ FacebookPlus_FILES = \
 	src/Features/Downloads/FBPDownloadStore.m \
 	src/Features/Downloads/FBPDownloadManagerController.m \
 	src/Features/Downloads/FBPReelsDownloader.xm \
+	src/Features/Notifications/FBPNotifyDiagnostics.mm \
+	src/Features/Reels/FBPReelsPiP.m \
 	src/Features/Downloads/FBPStoryDownloader.xm \
 	src/Features/Links/FBPLinkHooks.xm \
 	src/Features/Links/FBPLinkBridge.xm \
 	src/Features/Calls/FBPCallBlocker.xm \
 	src/Features/Notifications/FBPNotifClientSync.xm \
 	src/Features/Notifications/FBPLocalNotify.xm \
+	src/Features/Notifications/FBPNotifListOrder.xm \
+	src/Features/Notifications/FBPNotifListSort.xm \
 	src/Features/Cache/FBPCacheCleaner.m \
 	src/Features/Update/FBPUpdateController.m \
 	src/Features/Update/FBPUpdateChecker.m \
@@ -80,6 +86,7 @@ FacebookPlus_FILES = \
 	src/PluginsInject/Paths.mm \
 	src/PluginsInject/SecRebinds.xm \
 	src/PluginsInject/SideloadFix.xm \
+	src/PluginsInject/GroupDefaultsMirror.xm \
 	src/PluginsInject/NotifDiag.mm \
 	src/Core/fishhook/fishhook.c
 
@@ -112,6 +119,7 @@ FBP_INCLUDE_DIRS = \
 	src/Features/Notifications \
 	src/Features/OLED \
 	src/Features/Onboarding \
+	src/Features/Reels \
 	src/Features/Stories \
 	src/Features/Update \
 	src/PluginsInject
@@ -130,7 +138,7 @@ ifeq ($(FBP_DIAG),1)
 FacebookPlus_CFLAGS += -DFBP_DIAG=1
 endif
 
-FacebookPlus_FRAMEWORKS = UIKit Foundation Photos QuartzCore CoreGraphics CoreText AVFoundation CoreMedia CoreVideo VideoToolbox Security PushKit CallKit UserNotifications WebKit
+FacebookPlus_FRAMEWORKS = UIKit Foundation Photos QuartzCore CoreGraphics CoreText AVFoundation AVKit CoreMedia CoreVideo VideoToolbox Security PushKit CallKit UserNotifications WebKit
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

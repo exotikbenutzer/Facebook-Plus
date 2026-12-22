@@ -4,7 +4,7 @@
 
   <p>
     <strong>The ultimate privacy and enhancement tweak for the Facebook iOS app.</strong><br>
-    <em>Quieten your feed, watch stories anonymously, download Reels & Stories, block incoming calls, confirm interactions, and customize the app's appearance and font.</em>
+    <em>Quieten your feed, watch stories anonymously, download Reels & Stories, keep a Reel playing in Picture in Picture, block incoming calls, confirm interactions, and customize the app's appearance and font.</em>
   </p>
 
   <p>
@@ -27,39 +27,47 @@
   </thead>
   <tbody>
     <tr><td nowrap rowspan="5">🎨 <b>Appearance</b></td><td>OLED dark mode (true black) that follows your iOS Light / Dark setting, with an option to hide post dividers for a fully black feed</td></tr>
-    <tr><td>Disable HDR: force SDR rendering across all EDR paths, tone-mapping video layers to SDR and disabling HDR image views</td></tr>
+    <tr><td>Disable HDR: force SDR rendering across all EDR paths, tone-mapping video layers to SDR and disabling HDR image views. On by default, because Facebook drives the display's EDR headroom for an HDR reel, so leaving and re-entering the app swings the brightness back and forth</td></tr>
     <tr><td>Alternate app icons</td></tr>
     <tr><td>Custom fonts from a bundled or imported <code>.ttf</code>/<code>.otf</code>, with adjustable size</td></tr>
     <tr><td>Liquid Glass tab bar: the frosted material iOS 26 draws, in place of the solid pill (older versions keep the solid bar)</td></tr>
+    <tr><td nowrap rowspan="2">🔊 <b>Audio</b></td><td>Keep Other Apps' Audio: passive feed videos stay muted so music or a podcast keeps playing, while a deliberate tap on a video, Reel or Story takes the sound</td></tr>
+    <tr><td>A Reel carries on playing when you pull down Control Center or the notification panel, instead of stopping the moment the app is no longer in front</td></tr>
     <tr><td nowrap>🧹 <b>Cache</b></td><td>Scheduled automatic cache cleanup (every 12h, 24h, or off) running safely at startup without breaking feed pagination or deleting user sessions</td></tr>
     <tr><td nowrap>📞 <b>Calls</b></td><td>Silently block incoming VoIP and Messenger calls</td></tr>
     <tr><td nowrap rowspan="2">✅ <b>Confirmations</b></td><td>Opt-in prompts that catch accidental taps, with Cancel to stop the action</td></tr>
     <tr><td>Covers Like, Comment, Share, Post, Friend request and Follow / Join</td></tr>
-    <tr><td nowrap rowspan="2">🩺 <b>Diagnostics</b></td><td>Exportable in-app activity log for bug reports, written as each line happens: kept across launches, cleared every 12 hours</td></tr>
-    <tr><td>About card with Facebook Plus, Facebook, iOS and device details</td></tr>
+    <tr><td nowrap rowspan="2">🩺 <b>Diagnostics</b></td><td>Exportable in-app activity log for bug reports, written as each line happens: kept across launches, cleared every 12 hours and again at a ceiling of 10,000 lines</td></tr>
+    <tr><td>About card with Facebook Plus and Facebook versions, the host app's bundle identifier, and the system and device — the identifier read from the running bundle, so a re-signed or rebranded build says so</td></tr>
     <tr><td nowrap rowspan="5">⬇️ <b>Downloads</b></td><td>Choose a quality before saving: every rung the video actually offers, not just HD/SD</td></tr>
     <tr><td>Lossless merge of Facebook's separate video and audio streams</td></tr>
     <tr><td>AV1 and VP9 qualities re-encoded on-device so Photos accepts them (no shipped FFmpeg)</td></tr>
     <tr><td>Save with add-only Photos access, without full-library permission (iOS 17+)</td></tr>
     <tr><td>Download manager with progress, cancel and retry</td></tr>
     <tr><td nowrap>👑 <b>Facebook Plus</b></td><td>Preview Meta's paid subscriber features without subscribing (including the Story diamond/heart reaction); Direct or Trial unlock, off by default with a warning</td></tr>
-    <tr><td nowrap rowspan="7">📰 <b>Feed</b></td><td>Remove ads &amp; sponsored posts across feed, video, Stories and Marketplace</td></tr>
+    <tr><td nowrap rowspan="8">📰 <b>Feed</b></td><td>Remove ads &amp; sponsored posts across feed, video, Stories and Marketplace</td></tr>
     <tr><td>Hide "People you may know", Group and Page suggestions</td></tr>
     <tr><td>Hide Reels in the feed, Top Stories tray, Threads promo</td></tr>
     <tr><td>Remove the Stories row that rides inside the feed, which is a separate unit from the tray pinned at the top</td></tr>
-    <tr><td>Remove survey prompts ("Are you interested in this post?")</td></tr>
+    <tr><td>Remove survey prompts ("Are you interested in this post?"), in the feed and in the modernized Reels viewer</td></tr>
     <tr><td>Remove the affiliate / product banner: under a video post, in the comment sheet and on the Reel itself</td></tr>
     <tr><td>Hide the quick reaction strip above the comment box, with no empty gap left behind</td></tr>
+    <tr><td>Open a post's comments on All comments rather than Most relevant, so the ones Facebook filters out are there too</td></tr>
     <tr><td nowrap rowspan="2">🧭 <b>Links</b></td><td>Open external links in your default browser</td></tr>
     <tr><td>"Open in Facebook" Safari extension: reopens facebook.com links in the app, at the exact destination</td></tr>
-    <tr><td nowrap rowspan="6">🎬 <b>Reels</b></td><td>Cinema mode: one tap hides the overlay and the tab bar</td></tr>
+    <tr><td nowrap rowspan="4">📬 <b>Notifications</b></td><td>⭐ <b>Real notification text on a sideloaded build.</b> Likes, comments, tags and mentions arrive with their own sentence — <i>"James Ballard mentioned you in a comment."</i> — instead of <i>"You have a new notification"</i>, with the app in use, in the background, or closed. Facebook's servers send a sideloaded build no text to show, so the sentence is read from what the app has already fetched and the banner is posted by the tweak itself</td></tr>
+    <tr><td>Newest first: order each group by when it arrived, reading the date off the row rather than assuming where Facebook keeps it</td></tr>
+    <tr><td>Full list: show every notification, with no "See previous" row to unfold</td></tr>
+    <tr><td>A page that checks why notifications arrive generic on a sideloaded build, with an exportable JSON report</td></tr>
+    <tr><td nowrap rowspan="7">🎬 <b>Reels</b></td><td>Full Screen Reels: one tap hides the overlay and the tab bar. The band the bar leaves behind stays dark for now — three ways to let the reel run to the bottom edge were measured on device and each put part of the next reel on screen</td></tr>
     <tr><td>Hide the full-screen "Recommended" card shown between Reels</td></tr>
     <tr><td>Remove the full-page cards wedged between Reels: friend requests, people you may know, Marketplace, games and trending searches</td></tr>
     <tr><td>Hide the search suggestion bar under a Reel's description, closing the gap it leaves behind</td></tr>
     <tr><td>Hide the Follow button beside the author's name, disabled as well as hidden so blank space cannot follow anyone</td></tr>
     <tr><td>Save Reels to Photos</td></tr>
+    <tr><td>Picture in Picture: a button on a Reel keeps the video playing in a floating window, by driving Facebook's own PiP rather than a second player</td></tr>
     <tr><td nowrap rowspan="2">🗂️ <b>Sidebar</b></td><td>Clean up the left menu by hiding "Upgrades" and "Also from Meta"</td></tr>
-    <tr><td>Quick-access Facebook Plus shortcut row directly in the left navigation drawer</td></tr>
+    <tr><td>Quick-access Facebook Plus row at the top of the left navigation drawer, drawn in Facebook's own row shape</td></tr>
     <tr><td nowrap rowspan="4">📖 <b>Stories</b></td><td>Remove the top Stories carousel tray cleanly without leaving empty gaps or stalling feed pagination</td></tr>
     <tr><td>Ghost Mode: watch without being seen</td></tr>
     <tr><td>Disable auto-advance and hide Story suggestions</td></tr>
@@ -154,6 +162,11 @@ This project requires [Theos](https://theos.dev) to build. Ensure you have it in
      latest release names and is fetched when that copy is missing, so a debug
      build may reach the network; `FLEX_DEB=<path>` pins a different one. No
      release build carries it.
+   - A debug build also carries two probes a release build does not have at all,
+     both on from the first launch: one naming every feed unit the model layer
+     materialises, the other every keychain call the app makes. Each costs real
+     time on a hot path, so turn the one you are not reading off in
+     **Settings → Logs**.
    - To also produce an injected `.ipa`, place a decrypted Facebook `.ipa` at
      `test/com.facebook.Facebook.ipa` before running (optional: set `BUNDLE_ID=com.example.id`
      to install alongside the stock app; the tweak is bundle-id-agnostic).
@@ -167,6 +180,11 @@ This project requires [Theos](https://theos.dev) to build. Ensure you have it in
      | `rootfull` | `Facebook-Plus-v<version>-rootfull.deb` |
      | `roothide` | `Facebook-Plus-v<version>-roothide.deb` (jbroot-relative paths, arm64e) |
      | `trollfools` | `Facebook-Plus-v<version>-TrollFools.zip` (dylib + bundle) |
+
+     A `--debug` build appends `-Debug` to every one of those names, and to the
+     injected `.ipa`, so a diagnostic build cannot be handed out as a release by
+     mistake. `FBPNotifyBridge.dylib` keeps its plain name in both: the
+     extension loads it by that name.
 
    - If a decrypted `.ipa` is present, injects the **rootless** build into it with
      `cyan` and writes `packages/Facebook-Plus-v<facebook-version>-rootless.ipa`.
@@ -199,57 +217,72 @@ This writes a per-machine `.clangd` (with your theos path and SDK baked in) and 
 
 ## 🔔 Notifications on sideloaded builds
 
-Whether a sideloaded build delivers real notifications or just
-*"You have a new notification"* depends on your signing certificate. The full
-explanation of how it works, what is confirmed today, and what to check on your
-certificate lives in **[`FBPNotifyBridge/README.md`](FBPNotifyBridge/README.md)**.
+Facebook sends a sideloaded build a bare badge or a generic
+*"You have a new notification"* for a like or a comment, and no client can change
+what it sends. The tweak reads the text Facebook has already fetched and posts
+the banner itself, so the real sentence arrives anyway — with the app in use, in
+the background, or closed.
+
+Messenger messages and calls are a different path: those carry their text in the
+push, and whether the extension can read them depends on your signing
+certificate. How both work, what is confirmed on device, and what is still rough
+is in **[`FBPNotifyBridge/README.md`](FBPNotifyBridge/README.md)**.
+
+The **Notifications** page in the tweak's own settings runs the same checks on the
+build you are holding: it names each entitlement the extension depends on, says which
+ones are missing, and exports the result as JSON for a bug report.
 
 ---
 
 ## 🏗️ Project Architecture
 
 ```text
-├── FBPNotifyBridge     # Slim dylib injected into NotificationServiceExtension.appex (session bridge)
-├── Localizations       # Translations (ar, bn, de, es, fr, hi, id, it, ja, ko, pl, pt-BR, ru, tr, vi, zh-Hans, zh-Hant)
+├── FBPNotifyBridge                # Slim dylib injected into NotificationServiceExtension.appex (session bridge)
+├── Localizations                  # Translations (ar, bn, de, es, fr, hi, id, it, ja, ko, pl, pt-BR, ru, tr, vi, zh-Hans, zh-Hant)
 ├── OpenInFacebookSafariExtension  # Safari web extension built into PlugIns ("Open in Facebook")
-├── resources           # Assets (App icons, SVGs, and asset bundles)
-│   ├── bundle          # Compiled UI images and tweak resources
-│   ├── fonts           # Bundled custom fonts offered by the Fonts picker
-│   ├── logo            # Custom app-icons drop folder for build.py injection
-│   └── svg             # Source vector graphics
-├── scripts             # doctor.py: typecheck, link, prefs, strings, lint, and hook checks
-├── src                 # Tweak source code
-│   ├── Core            # Constructor, preferences, logging/diagnostics, fishhook submodule
-│   ├── Features        # All hooks & feature implementations:
-│   │   ├── Ads         # Feed, video, story & Marketplace ad removal (feed chokepoint + RN/GraphQL)
-│   │   ├── AppChrome   # UI settings gesture (TabBar, Wordmark long-press & Settings Button)
-│   │   ├── AppIcons    # Custom app-icon picker logic
-│   │   ├── Cache       # Scheduled automatic cache cleaner and manual cache sweep
-│   │   ├── Calls       # Incoming Call Blocker (PushKit & CallKit interceptors)
-│   │   ├── Comments    # Remove the affiliate/product banner and the quick reaction strip
-│   │   ├── Confirmation # Opt-in confirmations for like/share/follow/friend (CK forwarder) & comment/post (swizzle)
-│   │   ├── Downloads   # Quality picker, DASH manifest reader, two-stream fetch, lossless
-│   │   │               # mux, AV1/VP9->HEVC conversion, add-only Photos save, download manager
-│   │   ├── FacebookPlus # Preview paid subscriber benefits (client-side gate override)
-│   │   ├── Feed        # Feed-related hooks (suggestions, Reels, Stories removal)
-│   │   ├── Fonts       # Custom UI font replacement (Core Text registration + picker)
-│   │   ├── HDR         # Force SDR rendering app-wide (comprehensive EDR and headroom clamp)
-│   │   ├── Language    # UI language override hooks
-│   │   ├── Links       # Open external links in default browser & inbound link bridge
-│   │   ├── Notifications # Client-sync bridge for detailed push on sideloaded builds
-│   │   ├── OLED        # True black dark mode that follows the iOS system appearance
-│   │   ├── Onboarding  # Welcome screen controller
-│   │   ├── Reels       # Cinema mode (hide overlay/tab bar), hide Recommended card & Reels download
-│   │   ├── Sidebar     # Left menu cleaner (hide Upgrades / Also from Meta, add tweak entry)
-│   │   ├── Stories     # Story-related hooks (Ghost mode, auto-advance block, remove top stories tray)
-│   │   └── Update      # In-app update checker + update screen (GitHub Releases)
-│   ├── PluginsInject   # Sideload compatibility layer (Keychain / App-Group / CloudKit)
-│   ├── Settings        # Dedicated full-screen Facebook Plus settings UI
-│   └── UI              # Shared UI components
-│       ├── Alert       # The tweak's own confirmation card (centred text, side-by-side buttons)
-│       ├── Sheet       # Detent & Presentation controllers
-│       └── Toast       # HUD / Progress pills (app-logo toast)
-└── test                # Decrypted input IPA and signing certificates
+├── resources                      # Assets (App icons, SVGs, and asset bundles)
+│   ├── bundle                     # Compiled UI images and tweak resources
+│   ├── fonts                      # Bundled custom fonts offered by the Fonts picker
+│   ├── logo                       # Custom app-icons drop folder for build.py injection
+│   └── svg                        # Source vector graphics
+├── scripts                        # doctor.py: typecheck, link, prefs, lint, hook checks, and every locale
+│                                  # held to Base, with the untranslated count said out loud
+├── src                            # Tweak source code
+│   ├── Core                       # Constructor, preferences, logging/diagnostics, fishhook submodule
+│   ├── Features                   # All hooks & feature implementations:
+│   │   ├── Ads                    # Feed, video, story & Marketplace ad removal (feed chokepoint + RN/GraphQL)
+│   │   ├── AppChrome              # UI settings gesture (TabBar, Wordmark long-press & Settings Button)
+│   │   ├── AppIcons               # Custom app-icon picker logic
+│   │   ├── Audio                  # Audio-focus manager: passive playback leaves other apps' sound alone
+│   │   ├── Cache                  # Scheduled automatic cache cleaner and manual cache sweep
+│   │   ├── Calls                  # Incoming Call Blocker (PushKit & CallKit interceptors)
+│   │   ├── Comments               # Affiliate/product banner, quick reaction strip, and the sort a post opens on
+│   │   ├── Confirmation           # Opt-in confirmations for like/share/follow/friend (CK forwarder) & comment/post (swizzle)
+│   │   ├── Downloads              # Quality picker, DASH manifest reader, two-stream fetch, lossless
+│   │   │                          # mux, AV1/VP9->HEVC conversion, add-only Photos save, download manager
+│   │   ├── FacebookPlus           # Preview paid subscriber benefits (client-side gate override)
+│   │   ├── Feed                   # Feed-related hooks (suggestions, Reels, Stories removal)
+│   │   ├── Fonts                  # Custom UI font replacement (Core Text registration + picker)
+│   │   ├── HDR                    # Force SDR rendering app-wide (comprehensive EDR and headroom clamp)
+│   │   ├── Language               # UI language override hooks
+│   │   ├── Links                  # Open external links in default browser & inbound link bridge
+│   │   ├── Notifications          # Newest-first sort that finds the date itself, full list, posting from the
+│   │   │                          # list on a push, and the page that checks why push arrives generic
+│   │   ├── OLED                   # True black dark mode that follows the iOS system appearance
+│   │   ├── Onboarding             # Welcome screen controller
+│   │   ├── Reels                  # Full Screen Reels (hide overlay/tab bar), picture-in-picture through
+│   │   │                          # Facebook's own controller, hide Recommended card & Reels download
+│   │   ├── Sidebar                # Left menu cleaner (hide Upgrades / Also from Meta, add tweak entry)
+│   │   ├── Stories                # Story-related hooks (Ghost mode, auto-advance block, remove top stories tray)
+│   │   └── Update                 # In-app update checker + update screen (GitHub Releases)
+│   ├── PluginsInject              # Sideload compatibility layer (Keychain / App-Group / CloudKit), and a
+│   │                              # mirror that carries the app's group defaults to its extension
+│   ├── Settings                   # Dedicated full-screen Facebook Plus settings UI
+│   └── UI                         # Shared UI components
+│       ├── Alert                  # The tweak's own confirmation card (centred text, side-by-side buttons)
+│       ├── Sheet                  # Detent & Presentation controllers
+│       └── Toast                  # HUD / Progress pills (app-logo toast)
+└── test                           # Decrypted input IPA and signing certificates
 ```
 
 **Resilient Hooking:** Each hook dynamically verifies that its target class and selector exist before installation. If a Facebook update changes a specific class, only that single feature degrades safely without crashing the entire tweak. The settings gesture, for example, hooks both the classic tab bar and the new iOS 26 liquid-glass bars so long-press keeps working across iOS versions.

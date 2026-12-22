@@ -37,6 +37,7 @@ import base64
 import re
 import shutil
 import subprocess
+import zipfile
 import sys
 import tempfile
 from pathlib import Path
@@ -555,27 +556,62 @@ class PrefCheck(Check):
 
 
 class StringCheck(Check):
+    """Every lookup resolves, and every translation agrees with Base.
+
+    A key missing from a translation is not a fault: FBPLocalizedString falls
+    back to Base, which is what lets a language ship before it is finished. The
+    two faults are a key no catalog should carry at all, and a translated line
+    whose format specifiers do not match the one the code formats against.
+
+    That second one is why this check exists past Base. -stringWithFormat: does
+    not know what a string was translated into: it reads its arguments in the
+    order the string asks for them. A line that lost a %@, or that swapped a %@
+    and a %lu, reads an integer as a pointer in that language and nowhere else.
+    """
+
     name = "strings"
-    summary = "every FBPL(@\"…\") resolves to a key in Base.lproj"
+    summary = "every FBPL(@\"…\") resolves, and every catalog agrees with Base"
+
+    # %@, %lu, %1$@ and the rest, but never a literal %%.
+    FORMAT = re.compile(r"%(\d+\$)?[-+ #0]*[\d*]*(?:\.[\d*]+)?"
+                        r"(hh|h|ll|l|q|L|z|t|j)?([@a-zA-Z])")
+
+    @classmethod
+    def specifiers(cls, value: str) -> list[str]:
+        """The conversions a line asks for, in the order it asks for them."""
+        return [f"%{length or ''}{conversion}"
+                for _, length, conversion in cls.FORMAT.findall(value.replace("%%", ""))]
+
+    @staticmethod
+    def entries(text: str) -> dict[str, str]:
+        return dict(re.findall(r'^\s*"([^"]+)"\s*=\s*"(.*)"\s*;\s*$', text, re.M))
+
+    def lint(self, path: Path, ctx: "Doctor") -> str | None:
+        """What plutil says is wrong with a catalog, or None.
+
+        `.strings` is the old NeXTSTEP format, not an XML plist — plistlib
+        refuses it outright, so validity comes from plutil (which does read it)
+        and the keys from a line scan. Getting this wrong makes the check report
+        the catalog as broken and every lookup as missing.
+        """
+        result = subprocess.run(["plutil", "-lint", str(path)],
+                                capture_output=True, text=True, errors="replace", check=False)
+        return None if result.returncode == 0 else (result.stdout or result.stderr).strip()
 
     def run(self, ctx: "Doctor") -> list[Finding]:
-        base = ctx.repo.root / "Localizations" / "Base.lproj" / "Localizable.strings"
+        localizations = ctx.repo.root / "Localizations"
+        base = localizations / "Base.lproj" / "Localizable.strings"
         if not base.exists():
             return [Finding(self.name, "Base.lproj/Localizable.strings is missing",
                             path=ctx.repo.rel(base))]
-        # `.strings` is the old NeXTSTEP format, not an XML plist — plistlib
-        # refuses it outright, so validity comes from plutil (which does read
-        # it) and the keys from a line scan. Getting this wrong makes the check
-        # report the catalog as broken and every lookup as missing.
-        lint = subprocess.run(["plutil", "-lint", str(base)],
-                              capture_output=True, text=True, errors="replace", check=False)
-        if lint.returncode != 0:
+        broken = self.lint(base, ctx)
+        if broken:
             return [Finding(self.name,
-                            f"Base.lproj/Localizable.strings is not a valid catalog: "
-                            f"{(lint.stdout or lint.stderr).strip()}",
+                            f"Base.lproj/Localizable.strings is not a valid catalog: {broken}",
                             path=ctx.repo.rel(base))]
-        catalog = set(re.findall(r'^\s*"([^"]+)"\s*=',
-                                 base.read_text(encoding="utf-8"), re.M))
+
+        strings = self.entries(base.read_text(encoding="utf-8"))
+        catalog = set(strings)
 
         findings = []
         for key, path, line in ctx.index.localization_uses():
@@ -583,6 +619,69 @@ class StringCheck(Check):
                 findings.append(Finding(
                     self.name, f'FBPL(@"{key}") has no entry in Base.lproj',
                     path=ctx.repo.rel(path), line=line))
+
+        untranslated: dict[str, int] = {}
+        for catalogue in sorted(localizations.glob("*.lproj/Localizable.strings")):
+            if catalogue == base:
+                continue
+            language = catalogue.parent.name
+            broken = self.lint(catalogue, ctx)
+            if broken:
+                findings.append(Finding(
+                    self.name, f"{language} is not a valid catalog: {broken}",
+                    path=ctx.repo.rel(catalogue)))
+                continue
+
+            text = catalogue.read_text(encoding="utf-8")
+            translated = self.entries(text)
+            lines = {key: number for number, key in
+                     ((n, m.group(1)) for n, m in
+                      ((n, re.match(r'^\s*"([^"]+)"\s*=', raw))
+                       for n, raw in enumerate(text.splitlines(), 1)) if m)}
+
+            for key in sorted(set(translated) - catalog):
+                findings.append(Finding(
+                    self.name,
+                    f'"{key}" is in {language} and not in Base, so nothing can ask for it',
+                    path=ctx.repo.rel(catalogue), line=lines.get(key)))
+
+            for key in sorted(set(translated) & catalog):
+                wanted = self.specifiers(strings[key])
+                got = self.specifiers(translated[key])
+                if wanted == got:
+                    continue
+                # A translator may reorder, but only with positional
+                # specifiers, which is the one case where order stops mattering.
+                positional = any("$" in piece for piece in (wanted + got))
+                if positional and sorted(wanted) == sorted(got):
+                    continue
+                findings.append(Finding(
+                    self.name,
+                    f'"{key}" in {language} formats {" ".join(got) or "nothing"} '
+                    f'where Base formats {" ".join(wanted) or "nothing"}',
+                    path=ctx.repo.rel(catalogue), line=lines.get(key)))
+
+            missing = len(catalog - set(translated))
+            if missing:
+                untranslated[language.removesuffix(".lproj")] = missing
+
+        # Not a fault: a missing line falls back to Base, which is what lets a
+        # language ship before it is finished. Said plainly anyway, because a
+        # backlog nobody is shown is a backlog nobody clears.
+        if not untranslated:
+            ctx.note(f"all {len(catalog)} keys are translated in every language")
+        else:
+            counts = set(untranslated.values())
+            languages = len(untranslated)
+            if len(counts) == 1:
+                behind = counts.pop()
+                ctx.note(f"{behind} of {len(catalog)} keys are still untranslated, "
+                         f"in all {languages} languages")
+            else:
+                worst = ", ".join(f"{name} {behind}" for name, behind
+                                  in sorted(untranslated.items(),
+                                            key=lambda pair: -pair[1]))
+                ctx.note(f"untranslated of {len(catalog)} keys, by language: {worst}")
         return findings
 
 
@@ -726,10 +825,56 @@ class HostApp:
     image changes.
     """
 
+    # The IPA the app is extracted from, when it is still around. It names
+    # every image the bundle really has, which is the only way to tell a class
+    # that is gone from one that is in an image nobody unzipped.
+    IPA = REPO / "test" / "com.facebook.Facebook.ipa"
+
     def __init__(self, root: Path = REPO / ".temp" / "facebook"):
         self.root = root
         self.cache = root / ".doctor-classes.json"
         self._classes: set[str] | None = None
+
+    def missing_images(self, prefixes: tuple[str, ...]) -> list[str]:
+        """Images the IPA carries that the extraction does not.
+
+        Only the ones that could hold a class this check would judge: the app
+        itself and the frameworks named for the owner of those prefixes. The
+        vendored libraries beside them carry nobody's classes but their own, and
+        demanding those would stand the check down on every run.
+
+        A class lives in exactly one image, so a half-unzipped bundle answers
+        "no such class" for every class in the half that is not there. That is
+        not a weaker check, it is a wrong one: it put a live sidebar hook on the
+        execution list, whose class ships in FBRarelyUsedFramework and whose own
+        comment says so. Where the IPA is still here the extraction is held to
+        it, and the check stands down rather than guessing.
+
+        App extensions are not required. Their classes are their own, the tweak
+        hooks none of them, and demanding them would mean the check never runs.
+        """
+        if not self.IPA.is_file():
+            return []
+        try:
+            with zipfile.ZipFile(self.IPA) as ipa:
+                names = ipa.namelist()
+        except (OSError, zipfile.BadZipFile):
+            return []
+
+        wanted = []
+        for name in names:
+            parts = name.split("/")
+            if not parts or parts[0] != "Payload":
+                continue
+            # A bundle's binary carries the bundle's own name, which is what
+            # tells it apart from the plists and assets beside it.
+            if len(parts) == 3 and parts[1].endswith(".app"):
+                if parts[2] == parts[1][: -len(".app")]:
+                    wanted.append(name)
+            elif len(parts) == 5 and parts[2] == "Frameworks" and parts[3].endswith(".framework"):
+                if parts[4] == parts[3][: -len(".framework")] and parts[4].startswith(prefixes):
+                    wanted.append(name)
+        return sorted(n for n in wanted if not (self.root / n).is_file())
 
     @property
     def available(self) -> bool:
@@ -823,6 +968,14 @@ class HookCheck(Check):
             return []
         if not app.available:
             ctx.skip("radare2 is not on PATH, so the class list cannot be read")
+            return []
+        missing = app.missing_images(self.OWNED_PREFIXES)
+        if missing:
+            names = ", ".join(Path(name).name for name in missing[:3])
+            if len(missing) > 3:
+                names += f", and {len(missing) - 3} more"
+            ctx.skip(f"the extracted app is missing {names}; a class living "
+                     f"there would read here as absent")
             return []
         ctx.detail("indexing the host app's classes (cached after the first run)")
         classes = app.classes()
@@ -1114,6 +1267,15 @@ class Doctor:
         """Progress, printed only when asked for. A clean run should say little."""
         if self.verbose:
             plus(message)
+
+    def note(self, message: str) -> None:
+        """Something true that is not a fault, and still has to be seen.
+
+        A translation backlog is the case this exists for: reporting it as a
+        finding would mean the run is never clean, and hiding it behind -v
+        means nobody ever learns of it.
+        """
+        plus(message)
 
     def skip(self, reason: str) -> None:
         plus(f"Skipped: {reason}")

@@ -7,11 +7,14 @@
 #import "FBPDownloadStore.h"
 #import "FBPPhotoSave.h"
 #import "FBPDownloadManagerController.h"
+#import "FBPReelsPiP.h"
+#import "FBPAlert.h"
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <Photos/Photos.h>
 #import <QuartzCore/QuartzCore.h>
+#import <AVKit/AVKit.h>
 #import <objc/runtime.h>
 
 extern void FBPReelsOverlayReassert(void);
@@ -71,6 +74,9 @@ static const NSInteger kFBPDownloadButtonTag =
 
 static const NSInteger kFBPHideOverlayButtonTag =
     0x46425048;
+
+static const NSInteger kFBPPiPButtonTag =
+    0x46425050;
 
 // Vertical gap between the download button and the hide-overlay toggle stacked
 // above it.
@@ -232,6 +238,36 @@ static void FBPCollectTabBars(UIView *root, NSMutableArray<UIView *> *out, NSInt
     for (UIView *sub in root.subviews) FBPCollectTabBars(sub, out, depth + 1);
 }
 
+#pragma mark - Cinema mode
+
+// Fades the tab bar away on Reels. The dark strip it leaves at the bottom is
+// NOT closed, and three attempts at closing it all failed on the device:
+//
+//   Growing the view chain. The collection reaches the full window, but every
+//   cell stays 878 tall, so 78pt of the NEXT reel shows along the bottom edge.
+//   The flow layout's itemSize is the untouched 50x50 default, so there is
+//   nothing to set there either.
+//
+//   Raising -[FBVideoHomeUnifiedPlayerViewController _warionFeedHeight] from
+//   the Reels tick. That method is where 878 comes from (956 less the tab bar
+//   strip, confirmed by calling it), but the pager reads it live while the
+//   cells keep the size they were measured at, so two reels end up on screen.
+//
+//   Raising it at launch instead, before the surface exists. Same result.
+//
+// ComponentKit measures a cell once and keeps that size: growing the chain and
+// then calling -surfaceRootViewDidInvalidateSize: left every cell at 878. The
+// size range it measures against is the thing to find, and it is not reachable
+// from any of the above.
+//
+// The next idea to try, and it must be proven on the device before it ships:
+// leave the pager alone at 878 and extend only the CURRENT reel's video view
+// over the strip, with the neighbouring cell kept clipped so the next reel
+// cannot appear in it.
+static BOOL FBPCinemaWanted(void) {
+    return [FBPPrefs.shared boolForKey:FBPKeyReelsCinema];
+}
+
 // Fade the window's tab bar(s) out and remember them.
 static void FBPHideTabBars(UIWindow *window) {
     if (!window) return;
@@ -388,6 +424,18 @@ FBPTopViewController(void) {
 }
 
 #pragma mark - Alert
+
+// The tweak's own card rather than a UIAlertController: it is what the rest of
+// the tweak shows, and it needs no view controller to present from.
+static void FBPShowPiPMessage(NSString *message) {
+    [FBPAlert showWithTitle:FBPL(@"row.reelspip.title")
+                    message:message
+                cancelTitle:nil
+               confirmTitle:FBPL(@"common.ok")
+                destructive:NO
+                  onConfirm:nil
+                   onCancel:nil];
+}
 
 static void FBPShowMessage(
     NSString *title,
@@ -921,6 +969,9 @@ FBPResolveActivePlayback(UIButton *sender, UIViewController **ownerOut) {
 - (void)hideOverlayButtonPressed:
     (UIButton *)sender;
 
+- (void)pipButtonPressed:
+    (UIButton *)sender;
+
 @end
 
 // Forward declaration — defined with the window-button helpers below.
@@ -1084,6 +1135,24 @@ static void FBPUpdateHideOverlayButtonIcon(UIButton *button);
     }
 
     FBPUpdateHideOverlayButtonIcon(sender);
+}
+
+- (void)pipButtonPressed:
+    (UIButton *)sender {
+
+    sender.alpha = 1.0;
+
+    if (![AVPictureInPictureController isPictureInPictureSupported]) {
+        FBPShowPiPMessage(FBPL(@"reels.pip.unsupported"));
+        return;
+    }
+
+    // Facebook has its own PIP for this reel — its own player, its own window,
+    // its own restore. We only turn it on and ask it to start; a player of ours
+    // would be refused the system's single PIP slot.
+    if (![FBPReelsPiP start]) {
+        FBPShowPiPMessage(FBPL(@"reels.pip.noVideo"));
+    }
 }
 
 @end
@@ -1458,6 +1527,81 @@ FBPGetOrCreateHideOverlayButton(
     return button;
 }
 
+#pragma mark - Picture-in-picture button
+
+static UIButton *
+FBPGetOrCreatePiPButton(
+    UIWindow *window
+) {
+    if (!window)
+        return nil;
+
+    UIButton *button =
+        (UIButton *)[window viewWithTag:kFBPPiPButtonTag];
+
+    if (button)
+        return button;
+
+    button =
+        [UIButton buttonWithType:UIButtonTypeCustom];
+
+    button.tag =
+        kFBPPiPButtonTag;
+
+    button.userInteractionEnabled =
+        YES;
+
+    button.exclusiveTouch =
+        YES;
+
+    button.backgroundColor =
+        [UIColor clearColor];
+
+    // Set before -imageView is touched, same main-thread reason as the eye.
+    UIImage *image =
+        [UIImage fbp_symbolNamed:@"pip.enter"
+                            size:20.0
+                          weight:UIImageSymbolWeightSemibold];
+    [button setImage:image forState:UIControlStateNormal];
+
+    button.imageView.contentMode =
+        UIViewContentModeScaleAspectFit;
+
+    button.contentEdgeInsets =
+        UIEdgeInsetsMake(10, 10, 10, 10);
+
+    button.tintColor =
+        [UIColor whiteColor];
+
+    button.accessibilityLabel =
+        FBPL(@"reels.pip.a11y");
+
+    FBPReelDownloadHandler *handler =
+        [FBPReelDownloadHandler shared];
+
+    [button
+        addTarget:handler
+        action:@selector(downloadTouchDown:)
+        forControlEvents:UIControlEventTouchDown];
+
+    [button
+        addTarget:handler
+        action:@selector(downloadTouchFinished:)
+        forControlEvents:
+            UIControlEventTouchCancel |
+            UIControlEventTouchDragExit |
+            UIControlEventTouchUpOutside];
+
+    [button
+        addTarget:handler
+        action:@selector(pipButtonPressed:)
+        forControlEvents:UIControlEventTouchUpInside];
+
+    [window addSubview:button];
+
+    return button;
+}
+
 #pragma mark - Display-link tracker
 
 @interface FBPReelButtonTracker : NSObject
@@ -1528,10 +1672,19 @@ FBPGetOrCreateHideOverlayButton(
     }
 }
 
-// Hide both overlay buttons at once (used on every "not on a reel" path).
+// Hide every overlay button at once (used on each "not on a reel" path). The PIP
+// button is looked up from the window so the pair-based call sites need no change.
 - (void)hideButton:(UIButton *)download andToggle:(UIButton *)toggle {
     if (download) [self setButton:download visible:NO];
     if (toggle)   [self setButton:toggle   visible:NO];
+    UIWindow *window = download.window ?: toggle.window;
+    if (!window) {
+        for (UIView *sidebar in gSidebars.allObjects) {
+            if (sidebar.window) { window = sidebar.window; break; }
+        }
+    }
+    UIButton *pip = (UIButton *)[window viewWithTag:kFBPPiPButtonTag];
+    if (pip) [self setButton:pip visible:NO];
 }
 
 /*
@@ -1637,11 +1790,21 @@ static BOOL FBPPlusSettingsIsPresented(UIWindow *window) {
         [FBPPrefs.shared boolForKey:FBPKeyReelsDownloaderEnabled];
     BOOL hideEnabled =
         [FBPPrefs.shared boolForKey:FBPKeyReelsHideOverlay];
+    BOOL pipEnabled =
+        [FBPPrefs.shared boolForKey:FBPKeyReelsPiPEnabled];
+
+    // Facebook's own PIP carries the button's whole job, auto-start-on-background
+    // included; it only needs switching on. Here rather than beside the button so
+    // that turning the toggle off switches it back off. Returns at once unless
+    // the toggle actually moved.
+    [FBPReelsPiP applyPreference];
 
     UIButton *downloadButton =
         (UIButton *)[window viewWithTag:kFBPDownloadButtonTag];
     UIButton *toggleButton =
         (UIButton *)[window viewWithTag:kFBPHideOverlayButtonTag];
+    UIButton *pipButton =
+        (UIButton *)[window viewWithTag:kFBPPiPButtonTag];
 
     // Toggle feature switched off in settings while chrome was hidden: restore
     // everything so the user is never stuck looking at a stripped reel.
@@ -1655,7 +1818,7 @@ static BOOL FBPPlusSettingsIsPresented(UIWindow *window) {
     // Production gate: both features OFF means no overlay at all. Also suppress
     // the floating buttons while Facebook Plus settings is presented over the
     // still-live Reels hierarchy (long-press tab case).
-    if ((!downloaderEnabled && !hideEnabled) ||
+    if ((!downloaderEnabled && !hideEnabled && !pipEnabled) ||
         FBPPlusSettingsIsPresented(window)) {
         // Keep the tab bar faded while settings sits over an active cinema-mode
         // reel (so returning looks unchanged); otherwise restore it.
@@ -1738,9 +1901,12 @@ static BOOL FBPPlusSettingsIsPresented(UIWindow *window) {
         return;
     }
 
-    // On a Reel: fade the tab bar in lock-step with cinema mode, restore it when
-    // cinema mode is off.
-    if (gOverlayHidden && hideEnabled) {
+    // On a Reel: fade the tab bar in lock-step with the hide-overlay button, or
+    // with cinema mode, and restore it when neither wants it gone. Without the
+    // cinema term this else ran on every tick and put the bar straight back,
+    // which is why the toggle looked dead.
+    BOOL cinemaWantsBarGone = FBPCinemaWanted() && !FBPPlusSettingsIsPresented(window);
+    if ((gOverlayHidden && hideEnabled) || cinemaWantsBarGone) {
         if (!gHiddenTabBars || gHiddenTabBars.count == 0) FBPHideTabBars(window);
         else FBPReassertHiddenTabBars();
     } else {
@@ -1753,13 +1919,17 @@ static BOOL FBPPlusSettingsIsPresented(UIWindow *window) {
         downloaderEnabled ? FBPGetOrCreateWindowButton(window) : nil;
     UIButton *toggle =
         hideEnabled ? FBPGetOrCreateHideOverlayButton(window) : nil;
+    UIButton *pip =
+        pipEnabled ? FBPGetOrCreatePiPButton(window) : nil;
 
     if (!downloaderEnabled && downloadButton)
         [self setButton:downloadButton visible:NO];
     if (!hideEnabled && toggleButton)
         [self setButton:toggleButton visible:NO];
+    if (!pipEnabled && pipButton)
+        [self setButton:pipButton visible:NO];
 
-    if (!download && !toggle) return;
+    if (!download && !toggle && !pip) return;
 
     /*
      * Stop the buttons from chasing the Reel while it moves.
@@ -1834,6 +2004,17 @@ static BOOL FBPPlusSettingsIsPresented(UIWindow *window) {
             toggle.frame = CGRectIntegral(toggleFrame);
             [host bringSubviewToFront:toggle];
             [self setButton:toggle visible:YES];
+        }
+
+        // Fixed slot two above the download button, i.e. above the eye toggle,
+        // regardless of which lower buttons are switched off.
+        if (pip) {
+            if (pip.superview != host) [host addSubview:pip];
+            CGRect pipFrame = base;
+            pipFrame.origin.y -= 2.0 * (base.size.height + kFBPButtonGap);
+            pip.frame = CGRectIntegral(pipFrame);
+            [host bringSubviewToFront:pip];
+            [self setButton:pip visible:YES];
         }
     }
 }
@@ -2002,6 +2183,12 @@ FBPPlayerViewDidDisappear(
     BOOL animated
 ) {
     FBPTraceFire("downloads.reels.playerViewDidDisappear");
+
+    // Switching tabs leaves Reels, and the tick that holds the bar down stops
+    // with it, so the bar comes back from here or it stays hidden over whatever
+    // tab the user moved to.
+    if (!gOverlayHidden) FBPShowTabBars();
+
     if (gOriginalPlayerViewDidDisappear) {
         gOriginalPlayerViewDidDisappear(
             self,
@@ -2041,7 +2228,8 @@ FBPPlayerViewDidDisappear(
                  ((UIWindowScene *)scene).windows) {
 
                 NSInteger tags[] = { kFBPDownloadButtonTag,
-                                     kFBPHideOverlayButtonTag };
+                                     kFBPHideOverlayButtonTag,
+                                     kFBPPiPButtonTag };
 
                 for (size_t i = 0; i < sizeof(tags) / sizeof(tags[0]); i++) {
 
@@ -2324,4 +2512,18 @@ void FBPInitReelsDownloader(void) {
     FBPInstallSidebarHook();
     FBPInstallLifecycleHooks();
     FBPInstallHitTestHook();
+
+    // Switch Facebook's own PIP on at the first foreground, long before the user
+    // can reach a reel: it only marks a video as a PIP candidate while its PIP is
+    // already enabled, so enabling it at the tap would be a tap too late — the
+    // reel already playing never becomes a candidate and nothing starts.
+    FBP_ONCE(gReelsPiPEnable) {
+        [NSNotificationCenter.defaultCenter
+            addObserverForName:UIApplicationDidBecomeActiveNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(__unused NSNotification *note) {
+            [FBPReelsPiP applyPreference];
+        }];
+    }
 }
