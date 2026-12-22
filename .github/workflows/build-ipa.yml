@@ -104,104 +104,104 @@ jobs:
           ls -1 packages/*.ipa packages/*.deb
 
       - name: Package Built IPA as Artifact
-              id: package_ipa
-              if: ${{ success() }}
-              run: |
-                set -euo pipefail
+        id: package_ipa
+        if: ${{ success() }}
+        run: |
+          set -euo pipefail
 
-                IPA_PATH="$(find . -maxdepth 4 -name '*.ipa' -type f -size +1M -print0 2>/dev/null \
-                  | xargs -0 ls -t 2>/dev/null | head -n 1 || true)"
+          IPA_PATH="$(find . -maxdepth 4 -name '*.ipa' -type f -size +1M -print0 2>/dev/null \
+            | xargs -0 ls -t 2>/dev/null | head -n 1 || true)"
 
-                if [ -z "${IPA_PATH:-}" ] || [ ! -s "$IPA_PATH" ]; then
-                  echo "::error::Derlenmis veya hazirlanmis gecerli bir .ipa dosyasi bulunamadi!"
-                  exit 1
-                fi
+          if [ -z "${IPA_PATH:-}" ] || [ ! -s "$IPA_PATH" ]; then
+            echo "::error::Derlenmis veya hazirlanmis gecerli bir .ipa dosyasi bulunamadi!"
+            exit 1
+          fi
 
-                unzip -tq "$IPA_PATH" >/dev/null
+          unzip -tq "$IPA_PATH" >/dev/null
 
-                rm -rf dispatch_bundle
-                mkdir -p dispatch_bundle
-                cp "$IPA_PATH" dispatch_bundle/package.ipa
+          rm -rf dispatch_bundle
+          mkdir -p dispatch_bundle
+          cp "$IPA_PATH" dispatch_bundle/package.ipa
 
-                echo "FOUND_IPA=$IPA_PATH" >> "$GITHUB_ENV"
-                echo "Paketlenecek IPA: $IPA_PATH"
+          echo "FOUND_IPA=$IPA_PATH" >> "$GITHUB_ENV"
+          echo "Paketlenecek IPA: $IPA_PATH"
 
-            - name: Upload IPA Artifact (No Release Created)
-              if: ${{ success() }}
-              uses: actions/upload-artifact@v4
-              with:
-                name: built-ipa-package
-                path: dispatch_bundle/package.ipa
-                if-no-files-found: error
+      - name: Upload IPA Artifact (No Release Created)
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: built-ipa-package
+          path: dispatch_bundle/package.ipa
+          if-no-files-found: error
 
-            - name: Dispatch IPA to Central Repo
-              if: ${{ success() }}
-              env:
-                CENTRAL_TOKEN: ${{ secrets.CENTRAL_DISPATCH_TOKEN }}
-                CENTRAL_REPO: "exotikbenutzer/edelsigner"
-                SOURCE_REPO: ${{ github.repository }}
-                SOURCE_RUN_ID: ${{ github.run_id }}
-                ARTIFACT_NAME: "built-ipa-package"
-                APP_SLUG: ""
-                INJECT_FBP: "true"
-                INJECT_ZX: "false"
-                SIGN_TARGET: "both"
-              run: |
-                set -euo pipefail
+      - name: Dispatch IPA to Central Repo
+        if: ${{ success() }}
+        env:
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_DISPATCH_TOKEN }}
+          CENTRAL_REPO: "exotikbenutzer/edelsigner"
+          SOURCE_REPO: ${{ github.repository }}
+          SOURCE_RUN_ID: ${{ github.run_id }}
+          ARTIFACT_NAME: "built-ipa-package"
+          APP_SLUG: ""
+          INJECT_FBP: "true"
+          INJECT_ZX: "false"
+          SIGN_TARGET: "both"
+        run: |
+          set -euo pipefail
 
-                if [ -z "${CENTRAL_TOKEN:-}" ]; then
-                  echo "::error::CENTRAL_DISPATCH_TOKEN secret'i bu repoda tanimli degil! (fork'lara secret kopyalanmaz)"
-                  exit 1
-                fi
+          if [ -z "${CENTRAL_TOKEN:-}" ]; then
+            echo "::error::CENTRAL_DISPATCH_TOKEN secret'i bu repoda tanimli degil! (fork'lara secret kopyalanmaz)"
+            exit 1
+          fi
 
-                if [[ "$CENTRAL_REPO" != */* ]] || [[ "$CENTRAL_REPO" == *"KULLANICI_ADIN"* ]]; then
-                  echo "::error::CENTRAL_REPO degerini 'kullanici/repo' formatinda guncelleyin!"
-                  exit 1
-                fi
+          if [[ "$CENTRAL_REPO" != */* ]] || [[ "$CENTRAL_REPO" == *"KULLANICI_ADIN"* ]]; then
+            echo "::error::CENTRAL_REPO degerini 'kullanici/repo' formatinda guncelleyin!"
+            exit 1
+          fi
 
-                echo "Token turu: ${CENTRAL_TOKEN%%_*} (ghp = classic, github = fine-grained)"
+          echo "Token turu: ${CENTRAL_TOKEN%%_*} (ghp = classic, github = fine-grained)"
 
-                # Payload jq ile uretilir (heredoc yok, YAML girinti sorunu yok)
-                PAYLOAD="$(jq -n -c \
-                  --arg source_repo "$SOURCE_REPO" \
-                  --arg source_run_id "$SOURCE_RUN_ID" \
-                  --arg artifact_name "$ARTIFACT_NAME" \
-                  --arg app_slug "$APP_SLUG" \
-                  --arg sign_target "${SIGN_TARGET:-both}" \
-                  --argjson fbp "$( [ "$INJECT_FBP" = "true" ] && echo true || echo false )" \
-                  --argjson zx "$( [ "$INJECT_ZX" = "true" ] && echo true || echo false )" \
-                  '{event_type: "ipa-ready", client_payload: {
-                      source_repo: $source_repo,
-                      source_run_id: $source_run_id,
-                      artifact_name: $artifact_name,
-                      app_slug: $app_slug,
-                      inject_fbp_notify_bridge: $fbp,
-                      inject_zx_plugins: $zx,
-                      sign_target: $sign_target }}')"
+          # Payload jq ile uretilir (heredoc yok, YAML girinti sorunu yok)
+          PAYLOAD="$(jq -n -c \
+            --arg source_repo "$SOURCE_REPO" \
+            --arg source_run_id "$SOURCE_RUN_ID" \
+            --arg artifact_name "$ARTIFACT_NAME" \
+            --arg app_slug "$APP_SLUG" \
+            --arg sign_target "${SIGN_TARGET:-both}" \
+            --argjson fbp "$( [ "$INJECT_FBP" = "true" ] && echo true || echo false )" \
+            --argjson zx "$( [ "$INJECT_ZX" = "true" ] && echo true || echo false )" \
+            '{event_type: "ipa-ready", client_payload: {
+                source_repo: $source_repo,
+                source_run_id: $source_run_id,
+                artifact_name: $artifact_name,
+                app_slug: $app_slug,
+                inject_fbp_notify_bridge: $fbp,
+                inject_zx_plugins: $zx,
+                sign_target: $sign_target }}')"
 
-                API="https://api.github.com"
-                HDRS=(-H "Authorization: Bearer ${CENTRAL_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          API="https://api.github.com"
+          HDRS=(-H "Authorization: Bearer ${CENTRAL_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
 
-                # Teshis: token ana repoyu gorebiliyor mu?
-                CHECK_CODE="$(curl -sS --max-time 30 "${HDRS[@]}" -o "$RUNNER_TEMP/repo_check.json" -w "%{http_code}" "${API}/repos/${CENTRAL_REPO}" || true)"
-                echo "Repo erisim kontrolu: HTTP ${CHECK_CODE}"
-                if [ "$CHECK_CODE" = "200" ]; then
-                  echo "Token izinleri (repo uzerinde): $(jq -c '.permissions' "$RUNNER_TEMP/repo_check.json")"
-                else
-                  echo "::warning::Token ana repoya erisemiyor (HTTP ${CHECK_CODE})."
-                fi
+          # Teshis: token ana repoyu gorebiliyor mu?
+          CHECK_CODE="$(curl -sS --max-time 30 "${HDRS[@]}" -o "$RUNNER_TEMP/repo_check.json" -w "%{http_code}" "${API}/repos/${CENTRAL_REPO}" || true)"
+          echo "Repo erisim kontrolu: HTTP ${CHECK_CODE}"
+          if [ "$CHECK_CODE" = "200" ]; then
+            echo "Token izinleri (repo uzerinde): $(jq -c '.permissions' "$RUNNER_TEMP/repo_check.json")"
+          else
+            echo "::warning::Token ana repoya erisemiyor (HTTP ${CHECK_CODE})."
+          fi
 
-                RESP_FILE="$RUNNER_TEMP/dispatch_out.txt"
-                HDR_FILE="$RUNNER_TEMP/dispatch_headers.txt"
-                HTTP_CODE="$(curl -sS --max-time 30 -X POST "${HDRS[@]}" \
-                  -D "$HDR_FILE" -o "$RESP_FILE" -w "%{http_code}" \
-                  "${API}/repos/${CENTRAL_REPO}/dispatches" \
-                  -d "$PAYLOAD")"
+          RESP_FILE="$RUNNER_TEMP/dispatch_out.txt"
+          HDR_FILE="$RUNNER_TEMP/dispatch_headers.txt"
+          HTTP_CODE="$(curl -sS --max-time 30 -X POST "${HDRS[@]}" \
+            -D "$HDR_FILE" -o "$RESP_FILE" -w "%{http_code}" \
+            "${API}/repos/${CENTRAL_REPO}/dispatches" \
+            -d "$PAYLOAD")"
 
-                echo "HTTP_CODE=${HTTP_CODE}"
-                cat "$RESP_FILE" || true
-                echo ""
-                grep -i -E '^(x-accepted-github-permissions|x-github-sso|github-authentication-token-expiration):' "$HDR_FILE" || true
-                test "$HTTP_CODE" = "204"
+          echo "HTTP_CODE=${HTTP_CODE}"
+          cat "$RESP_FILE" || true
+          echo ""
+          grep -i -E '^(x-accepted-github-permissions|x-github-sso|github-authentication-token-expiration):' "$HDR_FILE" || true
+          test "$HTTP_CODE" = "204"
 
-                echo "Ana repo tetiklendi: ${CENTRAL_REPO} (kaynak run_id=${SOURCE_RUN_ID})"
+          echo "Ana repo tetiklendi: ${CENTRAL_REPO} (kaynak run_id=${SOURCE_RUN_ID})"
