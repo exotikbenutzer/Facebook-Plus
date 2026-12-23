@@ -8,6 +8,14 @@
 #import <mach-o/dyld.h>
 
 extern void FBPInitFeedHooks(void);
+extern void FBPInitFeedRestoreHooks(void);
+extern void FBPInitAILabelHooks(void);
+extern void FBPInitFeedSeenHooks(void);
+extern void FBPInitAIPostHooks(void);
+extern void FBPInitReelsResumeHooks(void);
+extern void FBPInitReelsChromeHooks(void);
+extern void FBPInitTelemetryHooks(void);
+extern void FBPInitHistoryHooks(void);
 extern void FBPInitLanguagePackHooks(void);
 extern void FBPInitFeedSurveyHooks(void);
 extern void FBPInitAdsHooks(void);
@@ -15,6 +23,7 @@ extern void FBPInitCommentHooks(void);
 extern void FBPInitReelsSurveyHooks(void);
 extern void FBPInitReelsMidCardHooks(void);
 extern void FBPInitReelsOverlayHooks(void);
+extern void FBPInitReelsCinemaFill(void);
 extern void FBPInitStoryHooks(void);
 extern void FBPInitConfirmHooks(void);
 extern void FBPInitActionConfirm(void);
@@ -42,6 +51,14 @@ extern "C" void FBPVP9BridgePrewarm(void);
 /// Each group latches with FBP_ONCE, so repeat calls install each hook once.
 static void FBPInstallHooks(void) {
     FBPInitFeedHooks();
+    FBPInitFeedRestoreHooks();
+    FBPInitAILabelHooks();
+    FBPInitFeedSeenHooks();
+    FBPInitAIPostHooks();
+    FBPInitReelsResumeHooks();
+    FBPInitReelsChromeHooks();
+    FBPInitTelemetryHooks();
+    FBPInitHistoryHooks();
     FBPInitLanguagePackHooks();
     FBPInitFeedSurveyHooks();
     FBPInitAdsHooks();
@@ -49,6 +66,7 @@ static void FBPInstallHooks(void) {
     FBPInitReelsSurveyHooks();
     FBPInitReelsMidCardHooks();
     FBPInitReelsOverlayHooks();
+    FBPInitReelsCinemaFill();
     FBPInitStoryHooks();
     FBPInitConfirmHooks();
     FBPInitActionConfirm();

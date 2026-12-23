@@ -54,6 +54,12 @@ extern NSString *const FBPKeyNoThreads;         // Remove the Threads promo unit
 extern NSString *const FBPKeyNoGroupSuggestions;// Remove "groups you should join"
 extern NSString *const FBPKeyNoSuggestedPages;  // Remove "suggested pages for you"
 extern NSString *const FBPKeyNoSurveys;         // Remove "are you interested in this post?" surveys
+extern NSString *const FBPKeyNoAILabels;        // Hide the "made with AI" badge
+extern NSString *const FBPKeyKeepFeedPosition;  // Come back to the feed where you left it
+extern NSString *const FBPKeyNoSeenPosts;       // Keep posts already scrolled past out of the feed
+extern NSString *const FBPKeyNoAutoRefresh;     // Serve the feed that was left, not a fresh one
+extern NSString *const FBPKeyNoTelemetry;       // Hold back the background ad and usage reports
+extern NSString *const FBPKeyNoWatchHistory;    // Stop reporting which Reels were watched
 extern NSString *const FBPKeyNoCommentProductBanner; // Remove the affiliate/product link banner in the comment sheet
 extern NSString *const FBPKeyNoCommentEmojiBar; // Remove the quick reaction emoji bar above the comment composer
 extern NSString *const FBPKeyAllComments;       // Open a post's comments on All comments rather than Most relevant
@@ -115,8 +121,7 @@ extern NSString *const FBPKeyKeychainRebind;
 
 extern NSString *const FBPKeyNotifClientSync;
 
-/// Flatten the notifications page: drop Facebook's own header and
-/// "See previous notifications" rows, and put what is left newest first.
+/// Flatten the notifications page: no header row, no "See previous" fold.
 extern NSString *const FBPKeyNotifFlatList;
 
 /// Put the notifications page newest-first within each of its groups.
@@ -181,6 +186,16 @@ extern BOOL FBPModelIsBlockedAd(id model);
 extern NSString *const FBPAXFeedLikeButton;     // cell-ufi-like-button
 extern NSString *const FBPAXReelsLikeButton;    // shorts-like-top-button
 extern NSString *const FBPAXNavSettingsButton;  // nav-settings-button
+
+#pragma mark - Pre-main selector probe
+
+/// Does @c cls, or a class it inherits from, define @c sel? Read rather than
+/// resolved, for the reason written beside the definition in FBPlus.m.
+#ifdef __cplusplus
+extern "C" BOOL FBPClassDefinesSelector(Class _Nullable cls, SEL sel);
+#else
+extern BOOL FBPClassDefinesSelector(Class _Nullable cls, SEL sel);
+#endif
 
 #pragma mark - View tags
 // Found again with -viewWithTag: rather than re-created, so repeated layout
