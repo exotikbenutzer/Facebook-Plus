@@ -52,6 +52,36 @@ static BOOL FBPKeyWasSeen(NSString *key) {
     return seen;
 }
 
+#pragma mark - Was there a feed to come back to
+
+/// Serving what was left needs something to have been left. A run that has not
+/// been backgrounded has nothing, and refusing the fetch there hands the reader
+/// whatever is on disk, which after a cache sweep is nothing at all: the app
+/// then reports that the feed is not available.
+static atomic_bool gFBPAppWasBackgrounded = false;
+
+BOOL FBPAppHasBeenBackgrounded(void) {
+    return atomic_load_explicit(&gFBPAppWasBackgrounded, memory_order_relaxed);
+}
+
+static void FBPWatchForBackgrounding(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // On the main queue: an installer runs from a dyld initializer, where
+        // UIKit must not be touched.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [NSNotificationCenter.defaultCenter
+                addObserverForName:UIApplicationDidEnterBackgroundNotification
+                            object:nil
+                             queue:nil
+                        usingBlock:^(__unused NSNotification *note) {
+                            atomic_store_explicit(&gFBPAppWasBackgrounded, true,
+                                                  memory_order_relaxed);
+                        }];
+        });
+    });
+}
+
 #pragma mark - The feed filter's predicate
 
 static atomic_int gSeenRun = 0;
@@ -108,7 +138,7 @@ BOOL FBPModelWasSeenBefore(id model) {
 - (BOOL)shouldDoNetworkOnlyFetchWithEntrypoint:(id)entrypoint
                  secondsSinceLastAppBackground:(double)seconds {
     FBPTraceFire("feed.FBFeedHeadLoadDecisionManager.networkOnlyFetch");
-    if (FBPEnabled(FBPKeyNoAutoRefresh)) return NO;
+    if (FBPEnabled(FBPKeyNoAutoRefresh) && FBPAppHasBeenBackgrounded()) return NO;
     return %orig;
 }
 
@@ -119,6 +149,8 @@ BOOL FBPModelWasSeenBefore(id model) {
 #pragma mark - Init
 
 void FBPInitFeedSeenHooks(void) {
+    FBPWatchForBackgrounding();
+
     Class store = objc_getClass("FBFeedCSRSignalStore");
     if (store && [store instancesRespondToSelector:
                       @selector(_markEdgeAsSeenInternal:minGapType:recordToCSR:feedName:)]) {
