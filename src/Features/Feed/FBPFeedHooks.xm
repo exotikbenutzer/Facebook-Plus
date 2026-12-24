@@ -473,73 +473,6 @@ static BOOL FBPShouldFilterModel(id model) {
     return NO;
 }
 
-#pragma mark - How much one fetch asks for
-
-// Every filter above drops a unit after Facebook has counted it, so a page it
-// sized for an unfiltered feed reaches the reader with a handful of posts in it
-// and the next fetch starts a screen later. FBFeedQueryLimits is what the feed
-// query asks for, so the ask is raised by a factor rather than set to a number:
-// Facebook's own tuning, which comes from the server, still decides the shape.
-static const NSUInteger kFBPFeedPageFactor = 3;
-
-static NSUInteger FBPRaisedLimit(NSUInteger original, NSUInteger ceiling) {
-    if (original == 0 || original >= ceiling) return original;
-    NSUInteger raised = original * kFBPFeedPageFactor;
-    return raised > ceiling ? ceiling : raised;
-}
-
-/// Each distinct pair once. The head load and the tail loads carry different
-/// numbers, and a one-shot trace reports only whichever ran first.
-static void FBPTracePageLimit(const char *name, NSUInteger original, NSUInteger raised) {
-    static NSMutableSet<NSNumber *> *seen;
-    static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
-
-    NSNumber *pair = @(((uint64_t)original << 32) | (uint32_t)raised);
-    os_unfair_lock_lock(&lock);
-    if (!seen) seen = [NSMutableSet set];
-    BOOL fresh = ![seen containsObject:pair];
-    if (fresh) {
-        if (seen.count >= 32) [seen removeAllObjects];
-        [seen addObject:pair];
-    }
-    os_unfair_lock_unlock(&lock);
-    if (!fresh) return;
-
-    FBPTraceEvent(name, @"%lu -> %lu", (unsigned long)original, (unsigned long)raised);
-}
-
-/// Nothing is dropped, nothing has to be made up for.
-static BOOL FBPFeedIsFiltering(void) {
-    return atomic_load_explicit(&gFBPFeedFilterFlags, memory_order_relaxed) != 0 ||
-           FBPEnabled(FBPKeyNoAds);
-}
-
-%group FBPFeedPaging
-
-%hook FBFeedQueryLimits
-
-- (NSUInteger)initial {
-    NSUInteger original = %orig;
-    if (!FBPFeedIsFiltering()) return original;
-
-    NSUInteger raised = FBPRaisedLimit(original, 60);
-    FBPTracePageLimit("feed.pageLimit.initial", original, raised);
-    return raised;
-}
-
-- (NSUInteger)total {
-    NSUInteger original = %orig;
-    if (!FBPFeedIsFiltering()) return original;
-
-    NSUInteger raised = FBPRaisedLimit(original, 180);
-    FBPTracePageLimit("feed.pageLimit.total", original, raised);
-    return raised;
-}
-
-%end
-
-%end // FBPFeedPaging
-
 %group FBPFeed
 
 %hook FBMemModelObject
@@ -661,19 +594,5 @@ void FBPInitFeedHooks(void) {
     if (gqlFactory &&
         [gqlFactory instancesRespondToSelector:@selector(allocFromTypeId:)]) {
         FBP_ONCE(gFeedFactoryAlloc) { %init(FBPFeedFactoryAlloc); }
-    }
-
-    // Both limits read as NSUInteger. The encodings are compared whole, so a
-    // build that changes either loses the bigger page rather than the feed.
-    Class limits = objc_getClass("FBFeedQueryLimits");
-    Method initial = limits ? class_getInstanceMethod(limits, @selector(initial)) : NULL;
-    Method total = limits ? class_getInstanceMethod(limits, @selector(total)) : NULL;
-    if (initial && total &&
-        strcmp(method_getTypeEncoding(initial), "Q16@0:8") == 0 &&
-        strcmp(method_getTypeEncoding(total), "Q16@0:8") == 0) {
-        FBP_ONCE(gFeedPaging) { %init(FBPFeedPaging); }
-    } else {
-        FBPLogOnce(@"FBFeedQueryLimits is not the shape expected — the feed "
-                   @"keeps Facebook's own page size");
     }
 }
