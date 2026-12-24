@@ -4,14 +4,12 @@
 // through -_markEdgeAsSeenInternal:..., which is where the keys are read.
 //
 // Only the keys marked in THIS run count. Facebook persists its store across
-// launches, and a cold start is served from cache, so a persisted store would
-// match nearly every post on the first page: the page would come back almost
-// empty and the reader would watch a spinner until the network answered. What
-// a session marked cannot contain the page that session is about to be shown.
+// launches and a cold start is served from cache, so a persisted store matched
+// nearly every post on the first page and the reader watched a spinner. What a
+// run has marked cannot contain the page it is about to be shown.
 //
 // Return-refresh: -shouldDoNetworkOnlyFetchWithEntrypoint:... decides whether
-// coming back refetches instead of serving cache; decompiling it shows a config
-// gate that already returns NO, which is the path taken here.
+// coming back refetches or serves cache.
 
 #import "FBPlus.h"
 #import "FBPPrefs.h"
@@ -59,6 +57,10 @@ static BOOL FBPKeyWasSeen(NSString *key) {
 /// whatever is on disk, which after a cache sweep is nothing at all: the app
 /// then reports that the feed is not available.
 static atomic_bool gFBPAppWasBackgrounded = false;
+
+/// How long away still counts as coming back. Beyond it the reader is opening
+/// the app afresh, and serving a cache that old is what leaves the feed empty.
+static const double kFBPResumeWindowSeconds = 30 * 60;
 
 BOOL FBPAppHasBeenBackgrounded(void) {
     return atomic_load_explicit(&gFBPAppWasBackgrounded, memory_order_relaxed);
@@ -137,8 +139,15 @@ BOOL FBPModelWasSeenBefore(id model) {
 
 - (BOOL)shouldDoNetworkOnlyFetchWithEntrypoint:(id)entrypoint
                  secondsSinceLastAppBackground:(double)seconds {
-    FBPTraceFire("feed.FBFeedHeadLoadDecisionManager.networkOnlyFetch");
-    if (FBPEnabled(FBPKeyNoAutoRefresh) && FBPAppHasBeenBackgrounded()) return NO;
+    // The second argument is the one Facebook's own branches compare against a
+    // threshold, and this hook used to ignore it: the switch then refused the
+    // fetch for the whole run, long after there was any feed left to come back
+    // to. Held to the half hour the switch is actually about.
+    BOOL justBack = FBPAppHasBeenBackgrounded() && seconds > 0 &&
+                    seconds <= kFBPResumeWindowSeconds;
+    FBPTraceEvent("feed.headLoad.networkOnlyFetch", @"seconds=%.0f justBack=%d",
+                  seconds, justBack);
+    if (FBPEnabled(FBPKeyNoAutoRefresh) && justBack) return NO;
     return %orig;
 }
 
