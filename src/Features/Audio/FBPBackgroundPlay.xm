@@ -11,7 +11,7 @@
 #import "FBPPrefs.h"
 #import "FBPForce.h"
 
-static NSString *const kFBPBGUddConfig = @"_TtC11FBUddConfig11FBUddConfig";
+static const char *const kFBPBGUddConfig = "_TtC11FBUddConfig11FBUddConfig";
 
 @protocol FBPBGClientPlayback <NSObject>
 - (void)setEnableClientBackgroundPlayback:(BOOL)enable;
@@ -127,7 +127,7 @@ void FBPInitBackgroundPlay(void) {
     Class player = objc_getClass("FNFVideoPlaybackController");
     Class audioClient = objc_getClass("FBVideoPlayerAudioSessionClient");
     Class nowPlaying = objc_getClass("FBNowPlayingController");
-    Class udd = NSClassFromString(kFBPBGUddConfig);
+    Class udd = objc_getClass(kFBPBGUddConfig);
     if (!playback || !player || !audioClient || !udd) return;
 
     // Both players: the surfaces talk to one, the other holds the audio.

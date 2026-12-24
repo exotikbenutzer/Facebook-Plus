@@ -105,7 +105,7 @@ static CGSize FBPCinemaRaise(CGSize size, CGFloat full, const char *trace) {
 void FBPInitReelsCinemaFill(void) {
     Class player = objc_getClass("FBVideoHomeUnifiedPlayerViewController");
     Class layout = objc_getClass("FBVideoHomeDeepDiveAdvancedLayoutDelegate");
-    Class sizer = NSClassFromString(@"_TtC18FBShortsDeviceSize18FBShortsDeviceSize")
+    Class sizer = objc_getClass("_TtC18FBShortsDeviceSize18FBShortsDeviceSize")
                   ?: objc_getClass("FBShortsDeviceSize");
     SEL item = @selector(sizeForCKCollectionComponentDataSourceItem:rootLayoutSize:);
     SEL video = @selector(videoContainerSizeWithSession:renderLocation:launchLocation:disableChaining:);

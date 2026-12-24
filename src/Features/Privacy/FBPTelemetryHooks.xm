@@ -281,10 +281,12 @@ void FBPInitTelemetryHooks(void) {
                    @"screen capture detection left running");
     }
 
-    // Mangled Swift name, then the demangled form, then a plain ObjC class.
+    // The mangled name is what a Swift class is registered under, then the
+    // plain one. The ObjC table only: NSClassFromString falls through to the
+    // Swift runtime when a name is not there, and these installers re-run on
+    // every image dyld loads, from inside dyld's own notification.
     Class detector =
-        NSClassFromString(@"_TtC22FBOrphanSignalProvider26FBSignalScreenshotDetector")
-        ?: NSClassFromString(@"FBOrphanSignalProvider.FBSignalScreenshotDetector")
+        objc_getClass("_TtC22FBOrphanSignalProvider26FBSignalScreenshotDetector")
         ?: objc_getClass("FBSignalScreenshotDetector");
 
     if (FBPClassDefinesSelector(detector, @selector(handleScreenshotNotification))) {
@@ -319,8 +321,7 @@ void FBPInitTelemetryHooks(void) {
     }
 
     Class genAIViewer =
-        NSClassFromString(@"_TtC20FBGenAIWidgetsViewer34FBGenAIWidgetsViewerViewController")
-        ?: NSClassFromString(@"FBGenAIWidgetsViewer.FBGenAIWidgetsViewerViewController")
+        objc_getClass("_TtC20FBGenAIWidgetsViewer34FBGenAIWidgetsViewerViewController")
         ?: objc_getClass("FBGenAIWidgetsViewerViewController");
 
     if (FBPClassDefinesSelector(genAIViewer, @selector(handleUserDidTakeScreenshot))) {

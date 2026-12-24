@@ -398,7 +398,7 @@ void FBPInitCommentHooks(void) {
 
     // The same affiliate card ON a Reel is a separate, Swift-backed surface.
     Class resolver =
-        NSClassFromString(@"_TtC43FBShortsCreatorStorefrontProductTagResolver43FBShortsCreatorStorefrontProductTagResolver")
+        objc_getClass("_TtC43FBShortsCreatorStorefrontProductTagResolver43FBShortsCreatorStorefrontProductTagResolver")
         ?: objc_getClass("FBShortsCreatorStorefrontProductTagResolver");
     if (resolver && [resolver respondsToSelector:@selector(hasAnyPayloadWithFragment:)]) {
         FBP_ONCE(gReelsProductTag) { %init(FBPReelsProductTag, FBPShortsProductTagResolver = resolver); }

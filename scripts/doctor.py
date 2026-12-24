@@ -820,6 +820,19 @@ class LintCheck(Check):
                         line=text.count("\n", 0, at) + 1,
                         detail=text[at:text.find("\n", at)].strip()[:110]))
 
+                for look in re.finditer(r"\bNSClassFromString\s*\(", body):
+                    at = start + look.start()
+                    findings.append(Finding(
+                        self.name,
+                        f"{m.group(1)} asks NSClassFromString: a name the ObjC "
+                        "table does not hold falls through to the Swift "
+                        "runtime, which scans every loaded image, and this runs "
+                        "from dyld's load notification once per image. Use "
+                        "objc_getClass, with the mangled name for a Swift class",
+                        path=ctx.repo.rel(path),
+                        line=text.count("\n", 0, at) + 1,
+                        detail=text[at:text.find("\n", at)].strip()[:110]))
+
         # The sideload redirects must ask whether this process actually holds
         # the entitlement before rewriting anything: on a jailbroken App Store
         # install they do hold it, and redirecting moves the session somewhere
