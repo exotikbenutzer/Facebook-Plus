@@ -322,13 +322,13 @@ static NSString *FBPDiagnosticDescription(id model, NSString *key) {
             } @catch (__unused NSException *exception) {}
         }
     }
-    @try {
-        id value = [model valueForKey:key];
-        if (value) {
-            return [NSString stringWithFormat:@"kvc %@ <%@>",
-                    value, NSStringFromClass([value class])];
-        }
-    } @catch (__unused NSException *exception) {}
+    // Fourteen keys, almost none of which a given class answers, on every object
+    // the tree materialises: asking straight out raises fourteen times an object.
+    id value = FBPMemoizedValueForKey(model, key);
+    if (value) {
+        return [NSString stringWithFormat:@"kvc %@ <%@>",
+                value, NSStringFromClass([value class])];
+    }
     return nil;
 }
 
