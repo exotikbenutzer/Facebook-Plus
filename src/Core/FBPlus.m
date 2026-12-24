@@ -4,6 +4,7 @@
 #import "FBPlus.h"
 
 #import <objc/runtime.h>
+#import <os/lock.h>
 
 // Read from the method lists, never resolved. An installer runs from a dyld
 // initializer, before main, and -instancesRespondToSelector: or
@@ -38,6 +39,53 @@ void FBPSetConfirmPromptVisible(BOOL visible) { gFBPConfirmPromptVisible = visib
 static _Thread_local BOOL gFBPFontScopeActive = NO;
 BOOL FBPFontScopeActive(void) { return gFBPFontScopeActive; }
 void FBPSetFontScopeActive(BOOL active) { gFBPFontScopeActive = active; }
+
+// Pando resolves a model's fields dynamically, so the only way to learn whether
+// one answers a key is to ask, and a miss raises. The feed filter asks for every
+// object the model graph materialises, thousands on one page, and almost none of
+// them answer: unwinding that many exceptions is what the reader feels. Whether
+// a class answers a key never changes, so a miss is remembered against the class
+// and paid once rather than once per object.
+static CFMutableDictionaryRef gFBPKeyMisses;  // Class (unretained) -> NSMutableSet
+static os_unfair_lock gFBPKeyMissLock = OS_UNFAIR_LOCK_INIT;
+
+id FBPMemoizedValueForKey(id object, NSString *key) {
+    if (!object || !key) return nil;
+
+    const void *cls = (__bridge const void *)object_getClass(object);
+
+    os_unfair_lock_lock(&gFBPKeyMissLock);
+    NSMutableSet *misses = gFBPKeyMisses
+        ? (__bridge NSMutableSet *)CFDictionaryGetValue(gFBPKeyMisses, cls)
+        : nil;
+    BOOL known = [misses containsObject:key];
+    os_unfair_lock_unlock(&gFBPKeyMissLock);
+    if (known) return nil;
+
+    @try {
+        return [object valueForKey:key];
+    } @catch (NSException *exception) {
+        // Only the "this class has no such key" answer is remembered. Anything
+        // else may depend on the instance, and caching it would switch a
+        // feature off for a whole class on one bad object.
+        if (![exception.name isEqualToString:NSUndefinedKeyException]) return nil;
+    }
+
+    os_unfair_lock_lock(&gFBPKeyMissLock);
+    if (!gFBPKeyMisses) {
+        // Classes are immortal, so the key needs no callbacks of its own.
+        gFBPKeyMisses = CFDictionaryCreateMutable(NULL, 0, NULL,
+                                                  &kCFTypeDictionaryValueCallBacks);
+    }
+    NSMutableSet *set = (__bridge NSMutableSet *)CFDictionaryGetValue(gFBPKeyMisses, cls);
+    if (!set) {
+        set = [NSMutableSet set];
+        CFDictionarySetValue(gFBPKeyMisses, cls, (__bridge const void *)set);
+    }
+    [set addObject:key];
+    os_unfair_lock_unlock(&gFBPKeyMissLock);
+    return nil;
+}
 
 NSNotificationName const FBPSettingsDidChangeNotification =
     @"FBPlusSettingsDidChangeNotification";

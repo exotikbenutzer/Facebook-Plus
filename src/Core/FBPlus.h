@@ -198,6 +198,15 @@ extern "C" BOOL FBPClassDefinesSelector(Class _Nullable cls, SEL sel);
 extern BOOL FBPClassDefinesSelector(Class _Nullable cls, SEL sel);
 #endif
 
+#pragma mark - Memoized KVC
+
+/// -valueForKey:, with a miss remembered per class. See FBPlus.m.
+#ifdef __cplusplus
+extern "C" id _Nullable FBPMemoizedValueForKey(id object, NSString *key);
+#else
+extern id _Nullable FBPMemoizedValueForKey(id object, NSString *key);
+#endif
+
 #pragma mark - View tags
 // Found again with -viewWithTag: rather than re-created, so repeated layout
 // passes cannot stack duplicate buttons.

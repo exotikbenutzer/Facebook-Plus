@@ -36,15 +36,13 @@ static void FBPRememberSeenKey(NSString *key) {
     os_unfair_lock_unlock(&gSeenLock);
 }
 
-/// The field resolves off the Pando tree, so both spellings are tried by KVC.
+/// The field resolves off the Pando tree, so both spellings are asked for.
 static NSString *FBPDedupKey(id model) {
-    for (NSString *key in @[ @"dedupKey", @"dedup_key" ]) {
-        @try {
-            id value = [model valueForKey:key];
-            if ([value isKindOfClass:NSString.class]) return value;
-        } @catch (__unused NSException *exception) {}
-    }
-    return nil;
+    id value = FBPMemoizedValueForKey(model, @"dedupKey");
+    if ([value isKindOfClass:NSString.class]) return value;
+
+    value = FBPMemoizedValueForKey(model, @"dedup_key");
+    return [value isKindOfClass:NSString.class] ? value : nil;
 }
 
 static BOOL FBPKeyWasSeen(NSString *key) {
