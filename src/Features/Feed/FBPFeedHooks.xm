@@ -488,6 +488,26 @@ static NSUInteger FBPRaisedLimit(NSUInteger original, NSUInteger ceiling) {
     return raised > ceiling ? ceiling : raised;
 }
 
+/// Each distinct pair once. The head load and the tail loads carry different
+/// numbers, and a one-shot trace reports only whichever ran first.
+static void FBPTracePageLimit(const char *name, NSUInteger original, NSUInteger raised) {
+    static NSMutableSet<NSNumber *> *seen;
+    static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+
+    NSNumber *pair = @(((uint64_t)original << 32) | (uint32_t)raised);
+    os_unfair_lock_lock(&lock);
+    if (!seen) seen = [NSMutableSet set];
+    BOOL fresh = ![seen containsObject:pair];
+    if (fresh) {
+        if (seen.count >= 32) [seen removeAllObjects];
+        [seen addObject:pair];
+    }
+    os_unfair_lock_unlock(&lock);
+    if (!fresh) return;
+
+    FBPTraceEvent(name, @"%lu -> %lu", (unsigned long)original, (unsigned long)raised);
+}
+
 /// Nothing is dropped, nothing has to be made up for.
 static BOOL FBPFeedIsFiltering(void) {
     return atomic_load_explicit(&gFBPFeedFilterFlags, memory_order_relaxed) != 0 ||
@@ -503,9 +523,7 @@ static BOOL FBPFeedIsFiltering(void) {
     if (!FBPFeedIsFiltering()) return original;
 
     NSUInteger raised = FBPRaisedLimit(original, 60);
-    static BOOL said = NO;
-    if (!said) { said = YES; FBPTraceEvent("feed.pageLimit.initial", @"%lu -> %lu",
-                                           (unsigned long)original, (unsigned long)raised); }
+    FBPTracePageLimit("feed.pageLimit.initial", original, raised);
     return raised;
 }
 
@@ -514,9 +532,7 @@ static BOOL FBPFeedIsFiltering(void) {
     if (!FBPFeedIsFiltering()) return original;
 
     NSUInteger raised = FBPRaisedLimit(original, 180);
-    static BOOL said = NO;
-    if (!said) { said = YES; FBPTraceEvent("feed.pageLimit.total", @"%lu -> %lu",
-                                           (unsigned long)original, (unsigned long)raised); }
+    FBPTracePageLimit("feed.pageLimit.total", original, raised);
     return raised;
 }
 
