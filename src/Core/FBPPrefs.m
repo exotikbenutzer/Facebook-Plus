@@ -103,7 +103,7 @@ static NSString *const kSuiteName = @"com.shajon.fbplus";
         FBPKeyNotifClientSync  : @YES,
         FBPKeyNotifFlatList    : @YES,
         FBPKeyNotifNewestFirst : @YES,
-        FBPKeyLogFeedUnits     : @YES,
+        FBPKeyLogFeedUnits     : @NO,
         FBPKeyLogKeychain      : @YES,
         FBPKeyNotifyUpdates    : @YES,
         // On at the owner's choice, cost accepted: sweeping on every launch

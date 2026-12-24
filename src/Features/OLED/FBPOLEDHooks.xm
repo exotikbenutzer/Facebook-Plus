@@ -135,17 +135,33 @@ static BOOL FBPSystemIsDark(void) {
     return NO;
 }
 
-/// Is OLED engaged right now? One answer for the whole process, keyed on the
-/// system appearance rather than a view's trait: views detached from a window
+/// The appearance Facebook has settled on, which is not always the phone's.
+/// Its own Dark Mode setting pins the windows, so with the setting off on a
+/// dark phone the app draws light while iOS says dark. Keying OLED on iOS then
+/// paints the feed black under a light header and tab bar.
+///
+/// The key window's trait is the one answer that folds in whatever Facebook
+/// pinned. Still one answer for the whole process: views detached from a window
 /// keep their last traits and the hierarchy is not of one mind during a switch,
-/// so asking per view gives a screen part light and part black. Whether a
-/// particular surface is drawn light is a separate question, in FBPApplyView.
+/// so asking per view gives a screen part light and part black. iOS answers
+/// only before there is a window to ask.
+static BOOL FBPAppIsDark(void) {
+    if (@available(iOS 13.0, *)) {
+        UIUserInterfaceStyle style =
+            FBPAppKeyWindow().traitCollection.userInterfaceStyle;
+        if (style != UIUserInterfaceStyleUnspecified) {
+            return style == UIUserInterfaceStyleDark;
+        }
+    }
+    return FBPSystemIsDark();
+}
+
 static BOOL FBPOLEDActiveFor(__unused UIView *view) {
-    return gOLEDEnabled && FBPSystemIsDark();
+    return gOLEDEnabled && FBPAppIsDark();
 }
 
 static BOOL FBPOLEDActive(void) {
-    return gOLEDEnabled && FBPSystemIsDark();
+    return gOLEDEnabled && FBPAppIsDark();
 }
 
 /// Defined below, beside the relayout it drives.
