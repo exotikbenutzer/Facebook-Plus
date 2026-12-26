@@ -22,6 +22,11 @@
 #import <objc/runtime.h>
 #import <stdatomic.h>
 
+/// Facebook's own switch for the bar, named here because no header declares it.
+@protocol FBPStickyCommentBar
+- (void)setStickyCommentBarHidden:(BOOL)hidden;
+@end
+
 /// The screen's height until the page hook has an exact one. At zero the first
 /// measure goes through short, which shows as seconds of black.
 static _Atomic double gFBPCinemaFullHeight = 0;
@@ -52,6 +57,32 @@ static CGSize FBPCinemaRaise(CGSize size, CGFloat full, const char *trace) {
         FBPTraceFire(trace);
     }
     return size;
+}
+
+/// The sticky comment bar's host view, read by ivar so the hook below can tell
+/// an already-hidden bar from one still to hide, and stop asking.
+static UIView *FBPCinemaCommentBar(id player) {
+    static Ivar slot;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        slot = class_getInstanceVariable(
+            objc_getClass("FBVideoHomeUnifiedPlayerViewController"),
+            "_commentContainerView");
+    });
+    return slot ? object_getIvar(player, slot) : nil;
+}
+
+static void FBPCinemaWatchToggle(void) {
+    FBP_ONCE(watching) {
+        atomic_store_explicit(&gFBPCinemaOn, FBPEnabled(FBPKeyReelsCinema), memory_order_relaxed);
+        [NSNotificationCenter.defaultCenter
+            addObserverForName:FBPSettingsDidChangeNotification
+                        object:nil
+                         queue:nil
+                    usingBlock:^(__unused NSNotification *note) {
+            atomic_store_explicit(&gFBPCinemaOn, FBPEnabled(FBPKeyReelsCinema), memory_order_relaxed);
+        }];
+    }
 }
 
 %group FBPReelsCinemaFill
@@ -110,6 +141,34 @@ static CGSize FBPCinemaRaise(CGSize size, CGFloat full, const char *trace) {
 
 %end // FBPReelsCinemaFill
 
+// A reel reached by link or any other deep dive, rather than from the Reels tab
+// or the feed, carries a sticky "Add a comment" bar at the foot of the player.
+// It is not chrome over the video: its height is what -getBottomContentViewHeight
+// answers, and the surface is shifted up by exactly that much, so the reel is
+// never full screen while it is there. Facebook's own setter clears both at once.
+
+%group FBPReelsCinemaCommentBar
+
+%hook FBVideoHomeUnifiedPlayerViewController
+
+- (void)setStickyCommentBarHidden:(BOOL)hidden {
+    %orig(FBPCinemaOn() ? YES : hidden);
+}
+
+// The bar is visible by default, so the setter above is never reached on its own.
+- (void)viewDidLayoutSubviews {
+    %orig;
+    if (!FBPCinemaOn()) return;
+    UIView *bar = FBPCinemaCommentBar(self);
+    if (!bar || bar.hidden) return;
+    [(UIViewController <FBPStickyCommentBar> *)self setStickyCommentBarHidden:YES];
+    FBPTraceFire("reels.cinema.commentbar.hidden");
+}
+
+%end
+
+%end // FBPReelsCinemaCommentBar
+
 #pragma mark - Init
 
 void FBPInitReelsCinemaFill(void) {
@@ -131,17 +190,24 @@ void FBPInitReelsCinemaFill(void) {
         videoShape && strcmp(videoShape, "{CGSize=dd}44@0:8@16@24Q32B40") == 0) {
         FBP_ONCE(gReelsCinemaFill) {
             %init(FBPReelsCinemaFill, FBPShortsDeviceSize = sizer);
-            atomic_store_explicit(&gFBPCinemaOn, FBPEnabled(FBPKeyReelsCinema), memory_order_relaxed);
-            [NSNotificationCenter.defaultCenter
-                addObserverForName:FBPSettingsDidChangeNotification
-                            object:nil
-                             queue:nil
-                        usingBlock:^(__unused NSNotification *note) {
-                atomic_store_explicit(&gFBPCinemaOn, FBPEnabled(FBPKeyReelsCinema), memory_order_relaxed);
-            }];
+            FBPCinemaWatchToggle();
             FBPLogOnce(@"reels: cinema full-height sizing installed");
         }
     } else {
         FBPLogOnce(@"reels: cinema sizing surfaces not all found — the tab bar strip stays dark");
+    }
+
+    // Its own gate: the sizing check above pins two type encodings that move
+    // between builds, and the comment bar should outlive one of them changing.
+    if (player &&
+        [player instancesRespondToSelector:@selector(setStickyCommentBarHidden:)] &&
+        class_getInstanceVariable(player, "_commentContainerView")) {
+        FBP_ONCE(gReelsCinemaCommentBar) {
+            %init(FBPReelsCinemaCommentBar);
+            FBPCinemaWatchToggle();
+            FBPLogOnce(@"reels: sticky comment bar hook installed");
+        }
+    } else {
+        FBPLogOnce(@"reels: sticky comment bar surface not found, a linked reel keeps its bar");
     }
 }
