@@ -459,6 +459,30 @@ class ExtensionBridge:
         tool = Path(pkg) / "tools" / platform.system() / platform.machine() / "insert_dylib"
         return str(tool) if tool.is_file() and os.access(str(tool), os.X_OK) else None
 
+    @staticmethod
+    def _point_substrate_at_the_bundle(dylib):
+        # theos links a logos build against CydiaSubstrate by ABSOLUTE path,
+        # and a sideloaded device has no /Library/Frameworks. cyan rewrites that
+        # to @rpath for the tweaks IT injects, which is why the main binary is
+        # fine; a dylib added afterwards with insert_dylib never passes through
+        # cyan at all. Every appex already carries @executable_path/../../
+        # Frameworks, where cyan puts the framework, so @rpath resolves there.
+        # Left absolute, dyld kills the extension before a line of the shim runs.
+        tool = shutil.which("install_name_tool")
+        if not tool:
+            Log.warn("install_name_tool not found — " + dylib.name + " keeps its absolute paths.")
+            return
+        subprocess.run([tool, "-change", "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
+                        "@rpath/CydiaSubstrate.framework/CydiaSubstrate", str(dylib)],
+                       stderr=subprocess.DEVNULL, check=False)
+        linked = subprocess.run(["otool", "-L", str(dylib)],
+                                capture_output=True, text=True, check=False).stdout
+        stranded = sorted({line.split()[0] for line in linked.splitlines()
+                           if line.startswith("\t/Library/")})
+        if stranded:
+            Log.warn(dylib.name + " still needs " + ", ".join(stranded)
+                     + " — that extension will not launch on a sideloaded device.")
+
     def _inject_into(self, work, ldid, tool):
         # Returns True when this bridge's appex took the dylib.
         appex = work / self.appex_rel
@@ -480,6 +504,7 @@ class ExtensionBridge:
 
         self._patch_info_plist(appex)
         shutil.copy2(self.dylib, appex / (self.name + ".dylib"))
+        self._point_substrate_at_the_bundle(appex / (self.name + ".dylib"))
         subprocess.run([tool, "--weak", "--inplace", "--all-yes",
                         "@executable_path/" + self.name + ".dylib", str(exe)],
                        stdout=subprocess.DEVNULL, check=True)
