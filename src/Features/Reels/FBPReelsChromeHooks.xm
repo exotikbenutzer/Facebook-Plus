@@ -143,6 +143,31 @@ void FBPReelsChromeSyncNow(UIViewController *player) {
     FBPReelsChromeSync(player, "reels.chrome.toggled");
 }
 
+#pragma mark - Facebook's own switch for the bar
+
+// How Facebook hides its own Reels chrome: three booleans fixed at construction
+// and read back by hidesScrubber, hidesAnything and isEqual:. Setting the field
+// keeps all of them of one mind, and the bar is then left out of the layout
+// rather than hidden after it was placed, which is what moved it about.
+
+%group FBPReelsScrubberConfig
+
+%hook FBShortsHostedItemChromeConfig
+
+- (id)initWithHidesHeader:(BOOL)hidesHeader
+    hidesStickyCommentBar:(BOOL)hidesCommentBar
+            hidesScrubber:(BOOL)hidesScrubber {
+    if (!hidesScrubber && FBPEnabled(FBPKeyReelsHideSeekBar)) {
+        FBPTraceFire("reels.seekBar.configForced");
+        hidesScrubber = YES;
+    }
+    return %orig(hidesHeader, hidesCommentBar, hidesScrubber);
+}
+
+%end
+
+%end // FBPReelsScrubberConfig
+
 #pragma mark - Keeping it in step
 
 %group FBPReelsChrome
@@ -176,6 +201,20 @@ void FBPReelsChromeSyncNow(UIViewController *player) {
 #pragma mark - Init
 
 void FBPInitReelsChromeHooks(void) {
+    // Three BOOLs by value: the encoding is compared whole, so a build that
+    // changes the shape loses this and keeps the hiding below.
+    Class chromeConfig = objc_getClass("FBShortsHostedItemChromeConfig");
+    SEL configInit = @selector(initWithHidesHeader:hidesStickyCommentBar:hidesScrubber:);
+    Method configMethod =
+        chromeConfig ? class_getInstanceMethod(chromeConfig, configInit) : NULL;
+    if (configMethod &&
+        strcmp(method_getTypeEncoding(configMethod), "@28@0:8B16B20B24") == 0) {
+        FBP_ONCE(gReelsScrubberConfig) { %init(FBPReelsScrubberConfig); }
+    } else {
+        FBPLogOnce(@"FBShortsHostedItemChromeConfig is not the shape expected — "
+                   @"the seek bar is hidden after layout instead");
+    }
+
     Class player = objc_getClass("FBVideoHomeUnifiedPlayerViewController");
     if (player &&
         [player instancesRespondToSelector:@selector(viewDidLayoutSubviews)] &&
