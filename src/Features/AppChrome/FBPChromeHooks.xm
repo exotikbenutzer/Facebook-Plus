@@ -319,39 +319,31 @@ static CFAbsoluteTime gFBPWordmarkSearchedAt = 0;
 /// own brand face — with the image left underneath at zero alpha so the bar
 /// keeps its layout. The label shrinks itself to the room the bar leaves,
 /// which is what keeps it whole on a narrow screen.
-static const NSInteger kFBPWordmarkTag = 0x7FB9;
-
 static UIFont *FBPWordmarkFont(CGFloat size) {
     return [UIFont fontWithName:@"OptimisticVFApp-Regular-Lite_Bold-95" size:size]
            ?: [UIFont systemFontOfSize:size weight:UIFontWeightBold];
 }
 
-static void FBPApplyWordmarkPlus(UIView *logo) {
-    UIView *host = logo.superview;
-    CGRect box = logo.bounds;
-    if (!logo || !host || box.size.height <= 0) return;
+static __weak UILabel *gFBPWordmarkLabel = nil;
 
-    // Every layout pass: ComponentKit builds a new image view whenever it
-    // rebuilds the bar, and the label goes with the old one.
-    UILabel *mark = (UILabel *)[host viewWithTag:kFBPWordmarkTag];
-    if (![mark isKindOfClass:UILabel.class]) {
+static void FBPApplyWordmarkPlus(UIView *logo) {
+    CGRect box = logo.bounds;
+    if (!logo || !logo.superview || box.size.height <= 0) return;
+
+    // Kept by reference, not looked up under a host: the host it belongs in can
+    // change from one pass to the next, and ComponentKit builds a new image
+    // view whenever it rebuilds the bar.
+    UILabel *mark = gFBPWordmarkLabel;
+    if (!mark) {
         mark = [UILabel new];
-        mark.tag = kFBPWordmarkTag;
         mark.text = @"facebook plus";
-        // The label reaches past its host, which is sized to Facebook's own
-        // image, so the long press is given to it as well or the word it added
-        // is the one part of the wordmark that does not answer.
         mark.userInteractionEnabled = YES;
         mark.adjustsFontSizeToFitWidth = YES;
         mark.minimumScaleFactor = 0.6;
         mark.isAccessibilityElement = YES;
         mark.accessibilityLabel = @"Facebook Plus";
-        FBPTraceLine(@"wordmark · drawn as text in %@ · logo %@",
-                     NSStringFromClass(host.class), NSStringFromCGRect(box));
+        gFBPWordmarkLabel = mark;
     }
-    if (mark.superview != host) [host addSubview:mark];
-    FBPAttachSettingsGesture(mark);
-    logo.alpha = 0;
 
     CGFloat high = MAX(24, box.size.height);
     // Fitted, not guessed: the size at which "facebook" alone comes out exactly
@@ -362,19 +354,27 @@ static void FBPApplyWordmarkPlus(UIView *logo) {
     if (drawn > 0) size = size * box.size.width / drawn;
     if (fabs(mark.font.pointSize - size) > 0.5) mark.font = FBPWordmarkFont(size);
     mark.textColor = logo.tintColor;
-
-    // As wide as the bar leaves before its first button, never wider than the
-    // words need; the label shrinks its own type to fit what it gets.
-    UIWindow *window = logo.window;
-    CGFloat left = window ? [logo convertPoint:CGPointZero toView:window].x : 0;
-    CGFloat room = window ? window.bounds.size.width * 0.56 - left : 160;
     CGFloat wide = ceil([mark sizeThatFits:CGSizeMake(CGFLOAT_MAX, high)].width) + 2;
-    CGRect at = CGRectMake(logo.frame.origin.x, CGRectGetMidY(logo.frame) - high / 2,
-                           MIN(MAX(60, room), wide), high);
-    if (!CGRectEqualToRect(mark.frame, at)) mark.frame = at;
 
-    // A label wider than the image it covers is lost to the first ancestor that
-    // clips, and the bar is nested ComponentKit wrappers.
+    // The view the image sits in is sized to the image, and a touch outside a
+    // view never reaches its subviews however they are drawn, so a label hung
+    // there answered a press on "facebook" and not on "plus". Hang it from the
+    // first ancestor with room for the whole word instead.
+    UIView *host = logo.superview;
+    for (NSInteger step = 0; step < 5 && host.superview; step++) {
+        CGRect at = [logo convertRect:box toView:host];
+        if (CGRectGetMinX(at) + wide <= host.bounds.size.width) break;
+        host = host.superview;
+    }
+    if (mark.superview != host) [host addSubview:mark];
+    FBPAttachSettingsGesture(mark);
+    logo.alpha = 0;
+
+    CGRect at = [logo convertRect:box toView:host];
+    CGRect want = CGRectMake(CGRectGetMinX(at), CGRectGetMidY(at) - high / 2, wide, high);
+    if (!CGRectEqualToRect(mark.frame, want)) mark.frame = want;
+
+    // Nothing between the label and the bar may clip, or the word is cut off.
     for (UIView *up = host; up && up.bounds.size.height < 90; up = up.superview) {
         if (up.clipsToBounds) up.clipsToBounds = NO;
     }
