@@ -28,7 +28,8 @@ anyone who sideloads can build their own IPA in about fifteen minutes.
 | `Facebook-Plus-v<version>-rootfull.deb` | any archive containing an `.ipa` |
 | `Facebook-Plus-v<version>-roothide.deb` | a link in the release notes to an `.ipa` hosted anywhere |
 | `Facebook-Plus-v<version>-TrollFools.zip` (our dylib + bundle only) | |
-| `FBPNotifyBridge.dylib` | |
+| `FBPNotifyBridge.dylib` (notification-service shim) | |
+| `FBPShareBridge.dylib` (share-sheet shim) | |
 | release notes, checksums | |
 
 The TrollFools zip carries only our own code (the compiled dylib and its
