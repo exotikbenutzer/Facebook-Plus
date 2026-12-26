@@ -37,7 +37,8 @@
     <tr><td nowrap>📞 <b>Calls</b></td><td>Silently block incoming VoIP and Messenger calls</td></tr>
     <tr><td nowrap rowspan="2">✅ <b>Confirmations</b></td><td>Opt-in prompts that catch accidental taps, with Cancel to stop the action</td></tr>
     <tr><td>Covers Like, Comment, Share, Post, Friend request and Follow / Join</td></tr>
-    <tr><td nowrap rowspan="2">🩺 <b>Diagnostics</b></td><td>Exportable in-app activity log for bug reports, written as each line happens: kept across launches, cleared every 12 hours and again at a ceiling of 10,000 lines</td></tr>
+    <tr><td nowrap rowspan="3">🩺 <b>Diagnostics</b></td><td>Exportable in-app activity log for bug reports, written as each line happens: kept across launches, cleared every 12 hours and again at a ceiling of 10,000 lines</td></tr>
+    <tr><td>Every build records, release as well as debug, and the Logs screen decides what: a log is most needed where a rebuild is least possible. The extensions write to the same file and each line names the one it came from</td></tr>
     <tr><td>About card with Facebook Plus and Facebook versions, the host app's bundle identifier, and the system and device — the identifier read from the running bundle, so a re-signed or rebranded build says so</td></tr>
     <tr><td nowrap rowspan="5">⬇️ <b>Downloads</b></td><td>Choose a quality before saving: every rung the video actually offers, not just HD/SD</td></tr>
     <tr><td>Lossless merge of Facebook's separate video and audio streams</td></tr>
@@ -68,7 +69,8 @@
     <tr><td nowrap rowspan="3">🔒 <b>Privacy</b></td><td>Block Telemetry: the ad-focus reports, the background ad prefetch and the screenshot-detection handlers are each held back behind their own gate</td></tr>
     <tr><td>Do Not Send Watch History: the queue of watched Reel and post ids is never flushed to the server. Reels you have seen may come back, which is the price</td></tr>
     <tr><td>Screenshot and screen-record detection cut where iOS hands the fact over: registration for both notifications is refused, so Swift observers are covered with the rest, and <code>-[UIScreen isCaptured]</code> answers no to anything that asks</td></tr>
-    <tr><td nowrap rowspan="10">🎬 <b>Reels</b></td><td>Full Screen Reels: one tap hides the overlay and the tab bar, and the reel fills the strip the bar leaves behind. Three sizes decide a reel and all three are raised together; raising fewer is what every earlier attempt got wrong</td></tr>
+    <tr><td nowrap rowspan="11">🎬 <b>Reels</b></td><td>Full Screen Reels: one tap hides the overlay and the tab bar, and the reel reaches the bottom of the window. Hiding the bar is not enough on its own, because its space stays reserved and the app's own background shows through it; the content is given that space back, which is also what lets the reel be measured at the full height</td></tr>
+    <tr><td>A reel opened from a link, a notification or a search is full screen too: that route hangs a sticky "Add a comment" bar at the foot of the player, and the video is pushed up by exactly its height until the bar goes</td></tr>
     <tr><td>The same tap takes Facebook's own player chrome with it: the Reels header, the search glass, the overflow button and the seek bar. Play / pause, the five-second skips and the tweak's own download, hide and PiP buttons stay</td></tr>
     <tr><td>Hide Seek Bar: the progress bar stays off the screen on its own switch, with the eye untouched, and the strips that bring it back on a touch go with it</td></tr>
     <tr><td>Keep the Reels tab where it was left: returning serves the pooled reels instead of refetching. Pull to refresh and reselecting the tab still fetch</td></tr>
@@ -88,7 +90,7 @@
   </tbody>
 </table>
 
-💡 **Dedicated Settings Page:** Access the full-screen tweak settings anytime by long-pressing any **tab bar item** (classic or modern liquid-glass bar), long-pressing the **"facebook" wordmark**, via the **left sidebar menu**, or through the **native Facebook settings entry**. Search the settings from the bar at the bottom of the page, and reach this repository from the button in the top right. Row titles automatically adjust font size and wrap cleanly across all screen sizes and Display Zoom levels.
+💡 **Dedicated Settings Page:** Access the full-screen tweak settings anytime by long-pressing any **tab bar item** (classic or modern liquid-glass bar), long-pressing the **"facebook plus" wordmark**, via the **left sidebar menu**, or through the **native Facebook settings entry**. Search the settings from the bar at the bottom of the page, and reach this repository from the button in the top right. Row titles automatically adjust font size and wrap cleanly across all screen sizes and Display Zoom levels.
 
 ---
 
@@ -168,17 +170,19 @@ This project requires [Theos](https://theos.dev) to build. Ensure you have it in
      `--rootless` / `--rootfull` / `--roothide` / `--trollfools`. See
      `python3 build.py --help` for the full set of flags (`--ipa`, `--install`,
      `--ssh`, `--both`, `--clean`, ...).
-   - `--debug` builds with the diagnostic trace compiled in, and its injected
-     `.ipa` also carries an on-device inspector so a sideloaded phone can be
-     read while it runs. The inspector is kept in `test/` at whatever its
-     latest release names and is fetched when that copy is missing, so a debug
-     build may reach the network; `FLEX_DEB=<path>` pins a different one. No
-     release build carries it.
-   - A debug build also carries two probes a release build does not have at all,
-     both on from the first launch: one naming every feed unit the model layer
-     materialises, the other every keychain call the app makes. Each costs real
-     time on a hot path, so turn the one you are not reading off in
-     **Settings → Logs**.
+   - The activity trace is compiled into **every** build, the tweak and both
+     extension shims alike, and what it records is chosen at runtime on the
+     settings page's **Logs** screen. There is no separate diagnostic build:
+     a log is most needed where a rebuild is least possible, on someone else's
+     phone and inside an extension that has no console.
+   - Two of those switches cost real time on a hot path, so they are off by
+     default and should be turned back off once read: **Log Feed Units**, which
+     names every unit the model layer materialises, and **Log Keychain**.
+   - `--debug` adds only the on-device inspector to the injected `.ipa`, so a
+     sideloaded phone can be read while it runs. The inspector is kept in
+     `test/` at whatever its latest release names and is fetched when that copy
+     is missing, so a debug build may reach the network; `FLEX_DEB=<path>` pins
+     a different one. No release build carries it.
    - To also produce an injected `.ipa`, place a decrypted Facebook `.ipa` at
      `test/com.facebook.Facebook.ipa` before running (optional: set `BUNDLE_ID=com.example.id`
      to install alongside the stock app; the tweak is bundle-id-agnostic).
@@ -194,9 +198,9 @@ This project requires [Theos](https://theos.dev) to build. Ensure you have it in
      | `trollfools` | `Facebook-Plus-v<version>-TrollFools.zip` (dylib + bundle) |
 
      A `--debug` build appends `-Debug` to every one of those names, and to the
-     injected `.ipa`, so a diagnostic build cannot be handed out as a release by
-     mistake. `FBPNotifyBridge.dylib` keeps its plain name in both: the
-     extension loads it by that name.
+     injected `.ipa`, so a build carrying the inspector cannot be handed out as
+     a release by mistake. `FBPNotifyBridge.dylib` and `FBPShareBridge.dylib`
+     keep their plain names in both: each extension loads its own by that name.
 
    - If a decrypted `.ipa` is present, injects the **rootless** build into it with
      `cyan` and writes `packages/Facebook-Plus-v<facebook-version>-rootless.ipa`.
@@ -252,6 +256,8 @@ ones are missing, and exports the result as JSON for a bug report.
 
 ```text
 ├── FBPNotifyBridge                # Slim dylib injected into NotificationServiceExtension.appex (session bridge)
+├── FBPShareBridge                 # Slim dylib injected into ShareExtension.appex: the container and keychain
+│                                  # redirects the share sheet needs, with no Substrate dependency
 ├── Localizations                  # Translations (ar, bn, de, es, fr, hi, id, it, ja, ko, pl, pt-BR, ru, tr, vi, zh-Hans, zh-Hant)
 ├── OpenInFacebookSafariExtension  # Safari web extension built into PlugIns ("Open in Facebook")
 ├── resources                      # Assets (App icons, SVGs, and asset bundles)
