@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "تجريبي";
 "row.reelscinema.desc" = "يخفي شريط التبويبات أثناء مشاهدة Reels ويكبّر المقطع ليملأ المساحة التي يتركها.";
 "row.reelscinema.title" = "Reels بملء الشاشة";
+"row.reelshideseekbar.desc" = "يبقي شريط تقدم Reels خارج الشاشة، مع الشريط الذي يعيده.";
+"row.reelshideseekbar.title" = "إخفاء شريط التقدم";
 "row.reelspip.desc" = "يعرض زر صورة داخل صورة على Reels، كي يستمر المقطع في نافذة عائمة.";
 "row.reelspip.title" = "فعّل صورة داخل صورة";
 "row.reset.title" = "إعادة تعيين كل الإعدادات";

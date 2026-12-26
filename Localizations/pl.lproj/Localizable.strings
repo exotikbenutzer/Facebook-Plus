@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "Wersja próbna";
 "row.reelscinema.desc" = "Ukrywa pasek kart podczas oglądania Reels i powiększa film na zwolnione miejsce.";
 "row.reelscinema.title" = "Reels na pełnym ekranie";
+"row.reelshideseekbar.desc" = "Trzyma pasek postępu w Reels poza ekranem razem z paskiem, który go przywraca.";
+"row.reelshideseekbar.title" = "Ukryj pasek postępu";
 "row.reelspip.desc" = "Pokazuje przycisk obrazu w obrazie przy Reels, żeby film grał dalej w pływającym oknie.";
 "row.reelspip.title" = "Włącz obraz w obrazie";
 "row.reset.title" = "Zresetuj wszystkie ustawienia";

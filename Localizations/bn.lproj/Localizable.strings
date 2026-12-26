@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "ট্রায়াল";
 "row.reelscinema.desc" = "Reels দেখার সময় ট্যাব বার লুকিয়ে রাখে আর ভিডিওটিকে সেই জায়গায় বড় করে দেয়।";
 "row.reelscinema.title" = "পূর্ণ পর্দায় Reels";
+"row.reelshideseekbar.desc" = "Reels-এর অগ্রগতি বারটি পর্দা থেকে দূরে রাখে, সাথে যে পট্টিতে ছুঁলে ফিরে আসে সেটিও।";
+"row.reelshideseekbar.title" = "সিক বার লুকান";
 "row.reelspip.desc" = "Reels-এ পিকচার ইন পিকচার বোতাম দেখায়, যাতে ভিডিওটি ভাসমান উইন্ডোতে চলতে থাকে।";
 "row.reelspip.title" = "পিকচার ইন পিকচার চালু করুন";
 "row.reset.title" = "সব সেটিং রিসেট করুন";

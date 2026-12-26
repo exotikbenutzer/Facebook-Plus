@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "Prova";
 "row.reelscinema.desc" = "Nasconde la barra delle schede mentre guardi i Reels e allarga il video nello spazio liberato.";
 "row.reelscinema.title" = "Reels a schermo intero";
+"row.reelshideseekbar.desc" = "Tiene fuori dallo schermo la barra di avanzamento dei Reels e la striscia che la richiama.";
+"row.reelshideseekbar.title" = "Nascondi la barra di avanzamento";
 "row.reelspip.desc" = "Mostra un pulsante Picture in Picture sui Reels, così il video continua in una finestra flottante.";
 "row.reelspip.title" = "Attiva Picture in Picture";
 "row.reset.title" = "Ripristina tutte le impostazioni";

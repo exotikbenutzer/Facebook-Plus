@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "체험판";
 "row.reelscinema.desc" = "릴스를 보는 동안 탭 막대를 숨기고 그 공간만큼 동영상을 키웁니다.";
 "row.reelscinema.title" = "릴스 전체 화면";
+"row.reelshideseekbar.desc" = "릴스의 재생 진행 바를 화면에서 치우고, 그것을 다시 불러오는 띄도 함께 숨깁니다.";
+"row.reelshideseekbar.title" = "탐색 바 숨기기";
 "row.reelspip.desc" = "릴스에 화면 속 화면 버튼을 표시해 동영상이 떠 있는 창에서 계속 재생되게 합니다.";
 "row.reelspip.title" = "화면 속 화면 켜기";
 "row.reset.title" = "모든 설정 초기화";

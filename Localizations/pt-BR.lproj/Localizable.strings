@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "Teste";
 "row.reelscinema.desc" = "Oculta a barra de abas enquanto você vê Reels e aumenta o vídeo no espaço que sobra.";
 "row.reelscinema.title" = "Reels em tela cheia";
+"row.reelshideseekbar.desc" = "Mantém a barra de progresso dos Reels fora da tela, junto com a faixa que a traz de volta.";
+"row.reelshideseekbar.title" = "Ocultar a barra de progresso";
 "row.reelspip.desc" = "Mostra um botão de Picture in Picture nos Reels, para o vídeo continuar em uma janela flutuante.";
 "row.reelspip.title" = "Ativar Picture in Picture";
 "row.reset.title" = "Redefinir todas as configurações";

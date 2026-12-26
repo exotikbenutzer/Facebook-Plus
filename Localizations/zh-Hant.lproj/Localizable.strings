@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "試用";
 "row.reelscinema.desc" = "觀看 Reels 時隱藏標籤列，並把影片放大填進空出來的位置。";
 "row.reelscinema.title" = "全螢幕 Reels";
+"row.reelshideseekbar.desc" = "讓 Reels 的進度條不再出現，連同讓它回來的觸控條一起隱藏。";
+"row.reelshideseekbar.title" = "隱藏進度條";
 "row.reelspip.desc" = "在 Reels 上顯示子母畫面按鈕，讓影片在浮動視窗裡繼續播放。";
 "row.reelspip.title" = "開啟子母畫面";
 "row.reset.title" = "重設所有設定";

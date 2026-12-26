@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "トライアル";
 "row.reelscinema.desc" = "リールの視聴中はタブバーを隠し、空いた分だけ動画を大きくします。";
 "row.reelscinema.title" = "リールを全画面に";
+"row.reelshideseekbar.desc" = "リールの進行バーを画面から外し、それを呼び戻す帯も隠します。";
+"row.reelshideseekbar.title" = "シークバーを隠す";
 "row.reelspip.desc" = "リールにピクチャ・イン・ピクチャのボタンを表示し、動画がフローティングウインドウで再生され続けるようにします。";
 "row.reelspip.title" = "ピクチャ・イン・ピクチャを有効にする";
 "row.reset.title" = "すべての設定をリセット";

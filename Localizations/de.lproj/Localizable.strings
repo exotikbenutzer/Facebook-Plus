@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "Test";
 "row.reelscinema.desc" = "Blendet die Tab-Leiste beim Ansehen von Reels aus und vergrößert das Video in den frei gewordenen Platz.";
 "row.reelscinema.title" = "Reels im Vollbild";
+"row.reelshideseekbar.desc" = "Hält die Fortschrittsleiste in Reels aus dem Bild, samt dem Streifen, der sie zurückholt.";
+"row.reelshideseekbar.title" = "Fortschrittsleiste ausblenden";
 "row.reelspip.desc" = "Zeigt bei Reels eine Bild-im-Bild-Taste, damit das Video in einem schwebenden Fenster weiterläuft.";
 "row.reelspip.title" = "Bild im Bild aktivieren";
 "row.reset.title" = "Alle Einstellungen zurücksetzen";

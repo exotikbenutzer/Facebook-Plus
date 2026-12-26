@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "Deneme";
 "row.reelscinema.desc" = "Reels izlerken sekme çubuğunu gizler ve videoyu boşalan alana doğru büyütür.";
 "row.reelscinema.title" = "Tam Ekran Reels";
+"row.reelshideseekbar.desc" = "Reels ilerleme çubuğunu ekranın dışında tutar, onu geri getiren şeritle birlikte.";
+"row.reelshideseekbar.title" = "İlerleme çubuğunu gizle";
 "row.reelspip.desc" = "Reels'te Pencere İçinde Pencere düğmesi gösterir, böylece video yüzen bir pencerede oynamaya devam eder.";
 "row.reelspip.title" = "Pencere İçinde Pencereyi Aç";
 "row.reset.title" = "Tüm Ayarları Sıfırla";

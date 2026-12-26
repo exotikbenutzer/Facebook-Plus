@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "试用";
 "row.reelscinema.desc" = "观看 Reels 时隐藏标签栏，并把视频放大填进空出来的位置。";
 "row.reelscinema.title" = "全屏 Reels";
+"row.reelshideseekbar.desc" = "让 Reels 的进度条不再出现，连同让它回来的触摸条一起隐藏。";
+"row.reelshideseekbar.title" = "隐藏进度条";
 "row.reelspip.desc" = "在 Reels 上显示画中画按钮，让视频在悬浮窗口里继续播放。";
 "row.reelspip.title" = "开启画中画";
 "row.reset.title" = "重置所有设置";

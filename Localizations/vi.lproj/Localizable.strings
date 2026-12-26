@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "Dùng thử";
 "row.reelscinema.desc" = "Ẩn thanh thẻ khi xem Reels và phóng video lấp vào khoảng trống đó.";
 "row.reelscinema.title" = "Reels toàn màn hình";
+"row.reelshideseekbar.desc" = "Giữ thanh tiến trình của Reels ngoài màn hình, cùng dải chạm đưa nó trở lại.";
+"row.reelshideseekbar.title" = "Ẩn thanh tua";
 "row.reelspip.desc" = "Hiện nút Hình trong hình trên Reels, để video tiếp tục chạy trong một cửa sổ nổi.";
 "row.reelspip.title" = "Bật Hình trong hình";
 "row.reset.title" = "Đặt lại tất cả cài đặt";

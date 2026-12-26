@@ -330,6 +330,8 @@
 "row.plusmode.trial" = "Essai";
 "row.reelscinema.desc" = "Masque la barre d'onglets pendant les Reels et agrandit la vidéo dans l'espace libéré.";
 "row.reelscinema.title" = "Reels en plein écran";
+"row.reelshideseekbar.desc" = "Garde la barre de progression des Reels hors de l'écran, ainsi que la bande qui la fait revenir.";
+"row.reelshideseekbar.title" = "Masquer la barre de progression";
 "row.reelspip.desc" = "Affiche un bouton image dans l'image sur les Reels, pour que la vidéo continue dans une fenêtre flottante.";
 "row.reelspip.title" = "Activer l'image dans l'image";
 "row.reset.title" = "Réinitialiser tous les réglages";

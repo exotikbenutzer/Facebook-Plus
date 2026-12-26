@@ -28,11 +28,6 @@ static NSArray<NSString *> *FBPReelsChromeIvarNames(void) {
     dispatch_once(&once, ^{
         names = @[
             @"_headerContainerView",
-            @"_persistentScrubberView",
-            @"_scrubberTakeBackZoneView",
-            @"_commentBarScrubberTakeBackZoneView",
-            @"_ftbScrubberTakeBackZoneView",
-            @"_ftbScrubberMountedBar",
             @"_dynamicFooterView",
             @"_commentContainerView",
             @"_unifiedPlayerDisclaimerView",
@@ -41,6 +36,27 @@ static NSArray<NSString *> *FBPReelsChromeIvarNames(void) {
             @"_peekPillView",
             @"_playbackSpeedLockUpFooterView",
             @"_aiStylesReceiverBottomBarView",
+        ];
+    });
+    return names;
+}
+
+/// The portrait reel's own seek bar and every strip that brings it back, which
+/// the player holds itself: the plain mount, the one in the floating tab bar,
+/// and the take-back zones beside each. A landscape video's controls are a
+/// different family, FBVideoScrubberComponent, owned by the video plugin and
+/// deliberately untouched. Hiding the bar without the zones would leave an
+/// invisible band that summons it back on a touch.
+static NSArray<NSString *> *FBPReelsSeekBarIvarNames(void) {
+    static NSArray<NSString *> *names = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        names = @[
+            @"_persistentScrubberView",
+            @"_scrubberTakeBackZoneView",
+            @"_commentBarScrubberTakeBackZoneView",
+            @"_ftbScrubberTakeBackZoneView",
+            @"_ftbScrubberMountedBar",
         ];
     });
     return names;
@@ -61,12 +77,13 @@ static UIView *FBPReelsChromePiece(UIViewController *player, NSString *name) {
 
 /// Brings the chrome in line with @c stripped. Answers how many views it had to
 /// change, which is non-zero only on the toggle itself or on a re-mount.
-static NSUInteger FBPReelsChromeApply(UIViewController *player, BOOL stripped) {
+static NSUInteger FBPReelsChromeApply(UIViewController *player,
+                                      NSArray<NSString *> *names, BOOL stripped) {
     if (!player)
         return 0;
 
     NSUInteger changed = 0;
-    for (NSString *name in FBPReelsChromeIvarNames()) {
+    for (NSString *name in names) {
         UIView *piece = FBPReelsChromePiece(player, name);
         if (!piece)
             continue;
@@ -89,11 +106,23 @@ static NSUInteger FBPReelsChromeApply(UIViewController *player, BOOL stripped) {
 }
 
 static void FBPReelsChromeSyncPlayer(UIViewController *player) {
-    if (!FBPEnabled(FBPKeyReelsHideOverlay))
+    BOOL overlayOn = FBPEnabled(FBPKeyReelsHideOverlay);
+    BOOL seekBarOff = FBPEnabled(FBPKeyReelsHideSeekBar);
+    if (!overlayOn && !seekBarOff)
         return;
 
-    if (FBPReelsChromeApply(player, FBPReelsOverlayHiddenNow()) > 0) {
-        // A pass that had work to do: the toggle, or chrome mounted again.
+    NSUInteger changed = 0;
+    // The eye hides the rest of the chrome. The seek bar answers to its own
+    // switch as well, so it can be gone with the eye untouched.
+    if (overlayOn) {
+        changed += FBPReelsChromeApply(player, FBPReelsChromeIvarNames(),
+                                       FBPReelsOverlayHiddenNow());
+    }
+    changed += FBPReelsChromeApply(player, FBPReelsSeekBarIvarNames(),
+                                   seekBarOff || (overlayOn && FBPReelsOverlayHiddenNow()));
+
+    if (changed > 0) {
+        // A pass that had work to do: a toggle, or chrome mounted again.
         FBPTraceFire("reels.chrome.changed");
     }
 }
@@ -103,7 +132,8 @@ static void FBPReelsChromeSyncPlayer(UIViewController *player) {
 // would mask every other one in the log.
 #define FBPReelsChromeSync(player, name)                                       \
     do {                                                                       \
-        if (FBPEnabled(FBPKeyReelsHideOverlay))                                \
+        if (FBPEnabled(FBPKeyReelsHideOverlay) ||                              \
+            FBPEnabled(FBPKeyReelsHideSeekBar))                                 \
             FBPTraceFire(name);                                                \
         FBPReelsChromeSyncPlayer(player);                                      \
     } while (0)

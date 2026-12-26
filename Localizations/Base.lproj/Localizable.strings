@@ -291,6 +291,8 @@
 "row.downloadreels.title" = "Download Reels";
 "row.reelscinema.desc" = "Hides the tab bar while watching Reels and grows the video into the space it leaves.";
 "row.reelscinema.title" = "Full Screen Reels";
+"row.reelshideseekbar.desc" = "Keeps the Reels progress bar off the screen, along with the strip that brings it back.";
+"row.reelshideseekbar.title" = "Hide Seek Bar";
 "row.reelspip.desc" = "Show a Picture in Picture button on Reels, so the video keeps playing in a floating window.";
 "row.reelspip.title" = "Enable Picture In Picture";
 "row.downloadstories.desc" = "Show the download button while viewing Stories.";
