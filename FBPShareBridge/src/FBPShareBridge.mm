@@ -69,15 +69,30 @@ void FBPDiagLogv(NSString *format, ...) {
 // sheet shows Photos behind it. UIKit itself uses this colour at alpha 0 when
 // it wants the card invisible, which is exactly what is restored here.
 static void FBPShareClearSheetCard(UIViewController *vc) {
+#if FBP_DIAG
+	static BOOL traced = NO;
+	if (!traced) {
+		traced = YES;
+		NSMutableArray *chain = [NSMutableArray array];
+		for (UIView *up = vc.viewIfLoaded; up; up = up.superview) {
+			[chain addObject:NSStringFromClass(up.class)];
+		}
+		FBPShareLog(@"launch controller superview chain: %@",
+		            chain.count ? [chain componentsJoinedByString:@" < "] : @"(view not loaded)");
+	}
+#endif
 	for (UIView *view = vc.viewIfLoaded.superview; view; view = view.superview) {
 		if (![NSStringFromClass(view.class) isEqualToString:@"UIDropShadowView"]) {
 			continue;
 		}
 		UIColor *painted = view.backgroundColor;
-		if (painted && CGColorGetAlpha(painted.CGColor) == 0) {
-			return;  // already cleared; setting it again would loop the layout
+		if (painted && CGColorGetAlpha(painted.CGColor) < 1) {
+			return;  // already ours, or UIKit's own fade out on dismissal
 		}
-		view.backgroundColor = UIColor.clearColor;
+		// Not clear: a sheet dims what is behind it, and with the card merely
+		// transparent the host app came through at full brightness. Black at
+		// 0.4 is what UIKit dims a modal with, and what iOS 18 shows here.
+		view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.4];
 		view.opaque = NO;
 		for (UIView *child in view.subviews) {
 			// The card's drop shadow, which would otherwise ring nothing.
@@ -297,6 +312,10 @@ __attribute__((constructor)) static void FBPShareBridgeInit() {
 		BOOL suite = fbpShareExchange([NSUserDefaults class],
 			@selector(_initWithSuiteName:container:),
 			@selector(initFBPShareWithSuiteName:container:));
+
+		BOOL card = fbpShareExchange([UIViewController class], @selector(viewDidLayoutSubviews),
+			@selector(fbpShare_viewDidLayoutSubviews));
+		FBPShareLog(@"sheet-card hook installed: %d", card);
 
 		FBPShareLog(@"loaded into %@ (container=%d, suite=%d, Info.plist style %@)",
 		            NSBundle.mainBundle.bundleIdentifier ?: @"(unknown)", container, suite,
