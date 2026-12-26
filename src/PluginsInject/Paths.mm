@@ -81,11 +81,53 @@ BOOL fbpIsExtensionPoint(NSString *identifier) {
 // Library/Caches: a real group container has it and code writing there does
 // not create it first, so the language-pack downloader's temporary file fails
 // with -3000, reported as "not enough space" (issue #9).
+// Facebook's mobile config asks whether its directory exists with
+// std::filesystem::__status, which answers yes for ANY kind of file, and then
+// opens it with the throwing directory_iterator, which nothing up the stack
+// catches. A path that is there but cannot be opened as a directory is
+// therefore not a degraded container, it is abort() two seconds into launch.
+// It builds <container>/mobileconfig/<session>.data, so that is the one subtree
+// worth proving before the container is handed over.
+static BOOL fbpDirectoryOpens(NSString *path) {
+	NSError *error = nil;
+	[NSFileManager.defaultManager contentsOfDirectoryAtPath:path error:&error];
+	if (!error) {
+		return YES;
+	}
+	PILog(@"cannot open '%@' as a directory: %@", path, error);
+	return NO;
+}
+
+static BOOL fbpMobileConfigTreeIsSane(NSURL *container) {
+	NSString *root = [container.path stringByAppendingPathComponent:@"mobileconfig"];
+	BOOL isDirectory = NO;
+	if (![NSFileManager.defaultManager fileExistsAtPath:root isDirectory:&isDirectory]) {
+		return YES;  // Facebook makes it itself; nothing to disagree with yet.
+	}
+	if (!isDirectory || !fbpDirectoryOpens(root)) {
+		PILog(@"'%@' is not an openable directory, so this container would abort the app", root);
+		return NO;
+	}
+	for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:root error:nil]) {
+		NSString *session = [root stringByAppendingPathComponent:name];
+		BOOL sessionIsDirectory = NO;
+		[NSFileManager.defaultManager fileExistsAtPath:session isDirectory:&sessionIsDirectory];
+		if (!sessionIsDirectory || !fbpDirectoryOpens(session)) {
+			PILog(@"session path '%@' is not an openable directory", session);
+			return NO;
+		}
+	}
+	return YES;
+}
+
 BOOL prepareGroupContainer(NSURL *container) {
 	if (!container) {
 		return NO;
 	}
 	if (!createDirectoryIfNotExists(container.path)) {
+		return NO;
+	}
+	if (!fbpDirectoryOpens(container.path) || !fbpMobileConfigTreeIsSane(container)) {
 		return NO;
 	}
 
