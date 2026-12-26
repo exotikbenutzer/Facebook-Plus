@@ -89,11 +89,11 @@ static void FBPShareClearSheetCard(UIViewController *vc) {
 		if (painted && CGColorGetAlpha(painted.CGColor) < 1) {
 			return;  // already ours, or UIKit's own fade out on dismissal
 		}
-		// Not clear: a sheet dims what is behind it, and with the card merely
-		// transparent the host app came through at full brightness. Black at
-		// 0.4 is what UIKit dims a modal with, and what iOS 18 shows here.
-		view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.4];
+		// Fully clear, dim included: only the "Share to" panel, which lives in
+		// its own transition view, should be drawn over the host app.
+		view.backgroundColor = UIColor.clearColor;
 		view.opaque = NO;
+		view.layer.shadowOpacity = 0;
 		for (UIView *child in view.subviews) {
 			// The card's drop shadow, which would otherwise ring nothing.
 			if ([NSStringFromClass(child.class) isEqualToString:@"_UIRoundedRectShadowView"]) {
@@ -157,14 +157,14 @@ static void FBPShareDescribeVC(UIViewController *vc, int depth) {
 }
 
 static void FBPShareDescribeView(UIView *view, int depth) {
-	if (!view || depth > 5) return;
+	if (!view || depth > 9) return;
 	NSString *pad = [@"" stringByPaddingToLength:(NSUInteger)depth * 2 withString:@" " startingAtIndex:0];
 	FBPShareLog(@"%@view %@ %@ bg %@ opaque %d alpha %.2f hidden %d", pad,
 	            NSStringFromClass(view.class), NSStringFromCGRect(view.frame),
 	            view.backgroundColor ?: (id)@"(nil)", view.isOpaque, view.alpha, view.hidden);
 	NSUInteger shown = 0;
 	for (UIView *child in view.subviews) {
-		if (shown++ >= 10) break;
+		if (shown++ >= 14) break;
 		FBPShareDescribeView(child, depth + 1);
 	}
 }
