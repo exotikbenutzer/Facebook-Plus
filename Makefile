@@ -169,14 +169,10 @@ include $(THEOS_MAKE_PATH)/aggregate.mk
 # compile in a `( … )` subshell that parse-sh would skip, so the sed first
 # unwraps it to a bare command. Logos .xm files appear as their preprocessed
 # .theos/obj/…/<name>.xm.mm; editing the original .xm is covered by .clangd above.
-.PHONY: compile-commands
-compile-commands:
-	@command -v bear >/dev/null 2>&1 || { \
-		echo "error: bear is not installed."; \
-		echo "       Debian/Ubuntu: sudo apt install bear"; \
-		echo "       macOS:         brew install bear"; \
-		exit 1; \
-	}
+# Written on its own, because the editor's config is worth regenerating after a
+# version bump or a new source directory without cleaning the build first.
+.PHONY: clangd
+clangd:
 	@echo "==> Generating .clangd…"
 	@sdk=$$(ls -d "$(THEOS)"/sdks/iPhoneOS*.sdk 2>/dev/null | sort -V | tail -1); \
 	if [ -z "$$sdk" ]; then \
@@ -218,7 +214,30 @@ compile-commands:
 		echo "    - missing_method_context"; \
 		echo "    - invalid_token_after_toplevel_declarator"; \
 		echo "    - fatal_too_many_errors"; \
+		echo ""; \
+		echo "---"; \
+		echo "# Logos is not Objective-C. %hook, %group and %init are"; \
+		echo "# preprocessor syntax clangd cannot parse, so it loses its place"; \
+		echo "# and reports whatever follows as undeclared: the list above was"; \
+		echo "# one name per construct and grew with every new one. Everything"; \
+		echo "# is off in a .xm instead. Navigation and highlighting still work;"; \
+		echo "# what is lost is an opinion that was never right. The check that"; \
+		echo "# is right is scripts/doctor.py, which runs the logos"; \
+		echo "# preprocessor and compiles what comes out."; \
+		echo "If:"; \
+		echo "  PathMatch: .*\\.(xm|xi|x)"; \
+		echo "Diagnostics:"; \
+		echo "  Suppress: \"*\""; \
 	} > .clangd
+
+.PHONY: compile-commands
+compile-commands: clangd
+	@command -v bear >/dev/null 2>&1 || { \
+		echo "error: bear is not installed."; \
+		echo "       Debian/Ubuntu: sudo apt install bear"; \
+		echo "       macOS:         brew install bear"; \
+		exit 1; \
+	}
 	@echo "==> Recording compile commands with bear…"
 	@$(MAKE) clean >/dev/null
 	@$(MAKE) -n | sed -E 's/.*set -o pipefail; \(//; s/\)[[:space:]]*$$//' \
