@@ -164,6 +164,44 @@ BOOL FBPModelIsBlockedAd(id model) {
 // THIRD_PARTY_NOTICES.md. Restyled here as a toggle-gated port in the tweak's own
 // conventions.
 
+// A census, not a filter. Every story_type a Marketplace response carries is
+// reported the first time it is seen, with whether it sat under an edge's
+// "node" and whether the switches name it. One capture then answers all three
+// questions the binary could not: whether these responses carry story_type at
+// all, which values they really carry, and whether a unit is always reached
+// through "node", which is the one place the filter looks.
+static void FBPMarketplaceCensusStoryTypes(id json, NSSet<NSString *> *types, BOOL underNode) {
+    static NSMutableSet<NSString *> *seen;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ seen = [NSMutableSet set]; });
+
+    if ([json isKindOfClass:[NSArray class]]) {
+        for (id item in json) FBPMarketplaceCensusStoryTypes(item, types, NO);
+        return;
+    }
+    if (![json isKindOfClass:[NSDictionary class]]) return;
+
+    id type = ((NSDictionary *)json)[@"story_type"];
+    if ([type isKindOfClass:[NSString class]]) {
+        BOOL fresh = NO;
+        @synchronized (seen) {
+            if (seen.count < 60 && ![seen containsObject:type]) {
+                [seen addObject:type];
+                fresh = YES;
+            }
+        }
+        if (fresh) {
+            FBPLog(@"marketplace: story_type %@ · under node: %@ · named by a switch: %@",
+                   type, underNode ? @"yes" : @"no",
+                   [types containsObject:type] ? @"yes" : @"no");
+        }
+    }
+    for (NSString *key in [(NSDictionary *)json allKeys]) {
+        FBPMarketplaceCensusStoryTypes(((NSDictionary *)json)[key], types,
+                                       [key isEqualToString:@"node"]);
+    }
+}
+
 // The suggestion units whose switches are on. One answer, so every door below
 // agrees about what a payload is being filtered for. Declared in the header,
 // which keeps FBPMarketplaceSuggestions.m free of the preferences.
@@ -382,7 +420,8 @@ static NSData *FBPMarketplaceFilterResponse(NSData *data, NSString *name) {
                        options:NSJSONReadingMutableContainers
                          error:nil];
         if (!json) return data; // not JSON (multipart / unexpected): leave untouched
-        NSUInteger units = suggested ? FBPMarketplaceClearSuggestions(json, suggestions) : 0;
+        FBPMarketplaceCensusStoryTypes(json, suggestions, NO);
+        NSUInteger units = FBPMarketplaceClearSuggestions(json, suggestions);
         NSUInteger n = ads ? FBPMarketplaceStripAds(json) : 0;
         if (n + units == 0) { [out addObject:part]; continue; }
         NSData *re = [NSJSONSerialization dataWithJSONObject:json options:0 error:nil];
@@ -619,8 +658,10 @@ static id FBPMarketplaceFilterPayload(id payload, NSString *where) {
                                                        error:nil]
                    : nil;
     if (!tree) return payload;
+    NSSet<NSString *> *wanted = FBPMarketplaceActiveSuggestions();
+    FBPMarketplaceCensusStoryTypes(tree, wanted, NO);
     NSUInteger removed = FBPEnabled(FBPKeyNoAds) ? FBPMarketplaceStripAds(tree) : 0;
-    NSUInteger cleared = FBPMarketplaceClearSuggestions(tree, FBPMarketplaceActiveSuggestions());
+    NSUInteger cleared = FBPMarketplaceClearSuggestions(tree, wanted);
     if (removed + cleared == 0) {
         FBPLogOnce(@"marketplace: %@ held %@ keys, %lu bytes, nothing to drop", where,
                    [payload isKindOfClass:[NSDictionary class]]
