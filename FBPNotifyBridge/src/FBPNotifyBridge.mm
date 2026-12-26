@@ -1,8 +1,12 @@
 // FBPNotifyBridge — the slim half of the sideload compatibility layer, loaded
-// into Facebook's NotificationServiceExtension.appex instead of the full
-// tweak, which registers every hook and links UIKit. An extension runs under
-// a hard ~24 MB limit and a ~30 s window, and being killed there makes
-// notifications worse, so it gets only the redirects and rebinds it needs.
+// into every one of Facebook's app extensions instead of the full tweak,
+// which registers every hook and links UIKit. An extension runs under a hard
+// memory limit and a short window, and being killed there is worse than doing
+// nothing, so it gets only the redirects and rebinds it needs. Without the
+// App-Group redirect below an extension aborts outright in a re-signed build:
+// no signer's profile grants group.com.facebook.Facebook, so the container URL
+// is nil and FBMobileConfigGetContainerPath hands that nil to FBFatal — which
+// closed the share sheet the instant Facebook was picked in it.
 //
 // The path construction below is a line-for-line match of
 // src/PluginsInject/SideloadFix.xm, including the "group" prefix check and the
@@ -45,9 +49,8 @@
 		return fakeAppGroupURL;
 	}
 
-	// Fallback to a stand-in path in Documents. Unlike in the main app this
-	// shares nothing (an extension has its own data container); it is kept only
-	// so the mapping stays identical and the call never returns nil.
+	// A stand-in under Documents. It shares nothing, and is kept only so the
+	// mapping stays identical and the call never returns nil.
 	NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
 	NSString *fakePath = [[paths lastObject] stringByAppendingPathComponent:groupIdentifier];
 	createDirectoryIfNotExists(fakePath);
@@ -112,10 +115,8 @@
 #pragma mark - Suppression, which this build has to do for itself
 
 // Set when Facebook posts a notification of its own while handling a push.
-// Emptied content then means "I have replaced this one", and the push's own
-// text is a duplicate worth taking down. Emptied content with nothing posted
-// means the opposite, and removing anything would leave the user with no
-// notification at all.
+// Emptied content then means it replaced this one, so the push's own text is a
+// duplicate; emptied with nothing posted means the opposite.
 static BOOL gFBPPostedOwnNotification = NO;
 
 @interface UNUserNotificationCenter (FBPNotifyBridge)
@@ -159,9 +160,8 @@ static BOOL gFBPPostedOwnNotification = NO;
 			if (handler) handler(finalContent);
 			return;
 		}
-		// Emptied, and Facebook posted nothing to replace it: hand back what
-		// the push arrived with, so there is still a notification. Generic
-		// text is poor, but silence is worse.
+		// Nothing posted to replace it: hand back what the push arrived with.
+		// Generic text is poor, but silence is worse.
 		if (!gFBPPostedOwnNotification) {
 			if (handler) handler(incoming);
 			return;
@@ -245,8 +245,8 @@ static BOOL gFBPPostedOwnNotification = NO;
 
 #pragma mark - Install
 
-// Swaps two instance methods only when both really exist, so a Foundation
-// that drops the private initialiser costs the redirect, not the extension.
+// Swaps two instance methods only when both exist, so a Foundation that drops
+// the private initialiser costs the redirect, not the extension.
 static BOOL fbpExchange(Class cls, SEL original, SEL replacement) {
 	if (!cls) {
 		return NO;
@@ -296,17 +296,24 @@ __attribute__((constructor)) static void FBPNotifyBridgeInit() {
 		Class service = principal.length ? NSClassFromString(principal) : Nil;
 		if (!service) service = objc_getClass("FBNotificationService");
 
+		// Every appex loads this dylib for the redirects above; only the one
+		// whose principal class answers this wants what follows.
+		if (service && !class_getInstanceMethod(service,
+		        @selector(didReceiveNotificationRequest:withContentHandler:))) {
+			service = Nil;
+		}
+
 		FBPDiagLog(@"notification service class: %@ (from %@)",
 		           service ? NSStringFromClass(service) : @"(not found)",
 		           principal.length ? @"Info.plist" : @"fallback name");
 
-		// Noticing Facebook's own posts is what tells an emptied content apart
-		// from a replaced one, so it is installed before the service hook.
-		fbpExchange([UNUserNotificationCenter class],
-		            @selector(addNotificationRequest:withCompletionHandler:),
-		            @selector(fbp_addNotificationRequest:withCompletionHandler:));
-
 		if (service) {
+			// Noticing Facebook's own posts is what tells an emptied content
+			// apart from a replaced one, so it goes in before the service hook.
+			fbpExchange([UNUserNotificationCenter class],
+			            @selector(addNotificationRequest:withCompletionHandler:),
+			            @selector(fbp_addNotificationRequest:withCompletionHandler:));
+
 			Method donor = class_getInstanceMethod(
 				[FBPBridgeNotificationService class],
 				@selector(fbp_bridgeDidReceiveNotificationRequest:withContentHandler:));
