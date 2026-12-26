@@ -7,8 +7,8 @@
 #
 # Options:
 #   --all / --rootless / --rootfull   scheme(s) to build (default --all)
-#   --debug                           ship the on-device inspector in the IPA
-#                                     and inject the on-device inspector into the IPA
+#   --debug                           ship the on-device inspector in the IPA;
+#                                     every package name gains -Debug
 #   --ipa                             inject the rootless .deb into the Facebook IPA
 #   --no-ipa                          build the .deb package(s) only, no injection
 #   --install                         sign + install over USB; given ALONE it skips
@@ -1262,7 +1262,7 @@ class FacebookPlus:
         print("                relative paths, arm64e arch)")
         print("  --trollfools  Build the TrollFools zip only (dylib + bundle)")
         print("  --all         Build every variant: rootless, rootfull, roothide and TrollFools (default)")
-        print("  --debug       Ship the on-device inspector in the IPA; v" + version + ", names unchanged\n                The inspector is kept in test/ at whatever its latest release\n                names. FLEX_DEB=<path> pins one. The [FBPDIAG] trace is in\n                every build now, switched on the settings page's Logs screen.")
+        print("  --debug       Ship the on-device inspector in the IPA. Every package name\n                gains -Debug (Facebook-Plus-v" + version + "-rootless-Debug.deb), so a\n                build carrying it cannot go out as a release by mistake; the two\n                bridge dylibs keep their plain names, since each appex loads its\n                own by name. The inspector is kept in test/ at whatever its latest\n                release names. FLEX_DEB=<path> pins one. The [FBPDIAG] trace is in\n                every build now, switched on the settings page's Logs screen.")
         print("  --ipa         Inject the rootless .deb into test/com.facebook.Facebook.ipa with cyan")
         print("  --no-ipa      Build the .deb package(s) only (skip IPA injection)")
         print("  --install     Sign + install over USB (devicectl, then ideviceinstaller).")
