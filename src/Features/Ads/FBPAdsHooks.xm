@@ -202,7 +202,10 @@ static BOOL FBPMarketplaceIsAdQuery(NSString *name) {
 // so filter them all rather than only the "…Feed…" names. The strip no-ops when a
 // response has no ads, so wrapping a listing/PDP/mutation query is harmless.
 static BOOL FBPMarketplaceShouldFilterQuery(NSString *name) {
-    return [name hasPrefix:@"Marketplace"];
+    // Not a prefix: the binary also carries FBMarketplaceFeedQuery,
+    // FBMarketplacePlainHomeAppQuery and MBQMarketplace… names, which a prefix
+    // test walked straight past.
+    return [name rangeOfString:@"Marketplace"].location != NSNotFound;
 }
 
 // An ad __typename: MarketplaceAdStory, MarketplaceSearchAdStory, …AdsBlended…,
@@ -286,6 +289,29 @@ static NSString *FBPMarketplaceAdTypenameOfItem(id item) {
     return nil;
 }
 
+static NSUInteger FBPMarketplaceStripAds(id obj);
+
+// A value can be a JSON document in a string rather than a parsed branch: the
+// chunked payloads carry one, and a walker that only descends containers goes
+// straight past the ads inside it. Returns the rewritten string, or nil.
+static NSString *FBPMarketplaceStripAdsInJSONString(NSString *text, NSUInteger *removed) {
+    if (text.length < 2) return nil;
+    unichar first = [text characterAtIndex:0];
+    if (first != '{' && first != '[') return nil;
+    NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+    id tree = data ? [NSJSONSerialization JSONObjectWithData:data
+                                                     options:NSJSONReadingMutableContainers
+                                                       error:nil]
+                   : nil;
+    if (!tree) return nil;
+    NSUInteger n = FBPMarketplaceStripAds(tree);
+    if (n == 0) return nil;
+    NSData *out = [NSJSONSerialization dataWithJSONObject:tree options:0 error:nil];
+    if (!out) return nil;
+    *removed += n;
+    return [[NSString alloc] initWithData:out encoding:NSUTF8StringEncoding];
+}
+
 // Recursively removes ad items from any array reached in the parsed response.
 static NSUInteger FBPMarketplaceStripAds(id obj) {
     NSUInteger removed = 0;
@@ -296,12 +322,24 @@ static NSUInteger FBPMarketplaceStripAds(id obj) {
             if (FBPMarketplaceAdTypenameOfItem(item)) {
                 [arr removeObjectAtIndex:i];
                 removed++;
+            } else if ([item isKindOfClass:[NSString class]]) {
+                NSString *rewritten = FBPMarketplaceStripAdsInJSONString(item, &removed);
+                if (rewritten) arr[i] = rewritten;
             } else {
                 removed += FBPMarketplaceStripAds(item);
             }
         }
     } else if ([obj isKindOfClass:[NSMutableDictionary class]]) {
-        for (id value in [obj allValues]) removed += FBPMarketplaceStripAds(value);
+        NSMutableDictionary *dict = obj;
+        for (id key in [dict allKeys]) {
+            id value = dict[key];
+            if ([value isKindOfClass:[NSString class]]) {
+                NSString *rewritten = FBPMarketplaceStripAdsInJSONString(value, &removed);
+                if (rewritten) dict[key] = rewritten;
+            } else {
+                removed += FBPMarketplaceStripAds(value);
+            }
+        }
     }
     return removed;
 }
@@ -336,7 +374,13 @@ static NSData *FBPMarketplaceFilterResponse(NSData *data, NSString *name) {
         removed += n;
     }
 
-    if (removed == 0) return data;
+    if (removed == 0) {
+        // One line per query name, so a surface that still shows ads can be
+        // told from one that was never seen here at all.
+        FBPLogOnce(@"marketplace: %@ passed through clean (%lu bytes)", name,
+                   (unsigned long)data.length);
+        return data;
+    }
     FBPLog(@"marketplace: stripped %lu ad item(s) from %@", (unsigned long)removed, name);
     return [[out componentsJoinedByString:sep] dataUsingEncoding:NSUTF8StringEncoding];
 }
@@ -528,7 +572,14 @@ static id FBPMarketplaceFilterPayload(id payload, NSString *where) {
                    : nil;
     if (!tree) return payload;
     NSUInteger removed = FBPMarketplaceStripAds(tree);
-    if (removed == 0) return payload;
+    if (removed == 0) {
+        FBPLogOnce(@"marketplace: %@ held %@ keys, %lu bytes, no ads", where,
+                   [payload isKindOfClass:[NSDictionary class]]
+                       ? [[(NSDictionary *)payload allKeys] componentsJoinedByString:@","]
+                       : @"(array)",
+                   (unsigned long)data.length);
+        return payload;
+    }
     FBPLog(@"marketplace: stripped %lu ad item(s) from %@", (unsigned long)removed, where);
     return tree;
 }
