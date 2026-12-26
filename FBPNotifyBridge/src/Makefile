@@ -37,26 +37,22 @@ FBPNotifyBridge_FILES = \
 	../../src/PluginsInject/GroupDefaultsMirror.xm \
 	../../src/Core/fishhook/fishhook.c
 
-# Diagnostic builds also compile the tweak's own log record, so the extension
-# writes into the same file in the shared App-Group container that the app's
-# Settings → Logs page reads. It is Foundation-only and costs ~20 KB, and it is
-# the only way to see what this process did without a Mac attached over USB.
-ifeq ($(FBP_DIAG),1)
+# ALWAYS compiled, release builds included: the extension writes into the same
+# file in the shared App-Group container that the app's Settings → Logs page
+# reads, and that file is the only way to see what this process did without a
+# Mac attached over USB. It is Foundation-only and costs ~20 KB.
 FBPNotifyBridge_FILES += ../../src/Core/FBPTrace.m
-endif
 
 # FBP_NOTIFY_BRIDGE tells the shared src/PluginsInject sources they are being
 # compiled into this dylib, so they can stay inert outside an app extension.
-FBPNotifyBridge_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -I../../src/PluginsInject -DFBP_NOTIFY_BRIDGE=1
+# FBP_DIAG is on here whatever the environment says, so the trace is in a
+# release build too. It is per target: the main tweak and FBPShareBridge keep
+# their own setting. The shared sources under src/PluginsInject log through the
+# same macro, so this is what puts THEIR lines in the file as well.
+FBPNotifyBridge_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -I../../src/PluginsInject -DFBP_NOTIFY_BRIDGE=1 -DFBP_DIAG=1
 # UserNotifications is what the extension is built on, so it costs nothing
 # and is what the suppression compensation is written against.
 FBPNotifyBridge_FRAMEWORKS = Foundation Security MobileCoreServices UserNotifications
-# Diagnostic build — see the root Makefile. In the extension this is the only
-# way to see anything at all, so it also traces the notification request and the
-# content Facebook finally hands back.
-ifeq ($(FBP_DIAG),1)
-FBPNotifyBridge_CFLAGS += -DFBP_DIAG=1
-endif
 
 FBPNotifyBridge_INSTALL_PATH = /Applications/Facebook.app/PlugIns/NotificationServiceExtension.appex
 

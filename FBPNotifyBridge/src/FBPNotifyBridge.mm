@@ -190,9 +190,9 @@ static BOOL gFBPPostedOwnNotification = NO;
 
 #pragma mark - Diagnostics: what the extension was handed, and what it produced
 
-// FBP_DIAG only. Never compiled into a shipped build: it logs push payloads.
-#if FBP_DIAG
-
+// In EVERY build: without a Mac on the cable these lines are the only account
+// of what this process was handed and what it gave back. They name a
+// notification's title and body, and payload KEYS, never a payload value.
 @interface FBPDiagNotificationService: NSObject
 - (void)fbp_didReceiveNotificationRequest:(id)request withContentHandler:(void (^)(id))contentHandler;
 - (void)fbp_serviceExtensionTimeWillExpire;
@@ -241,8 +241,6 @@ static BOOL gFBPPostedOwnNotification = NO;
 
 @end
 
-#endif
-
 #pragma mark - Install
 
 // Swaps two instance methods only when both really exist, so a Foundation
@@ -286,9 +284,8 @@ __attribute__((constructor)) static void FBPNotifyBridgeInit() {
 						@selector(_initWithSuiteName:container:),
 						@selector(initFBPWithSuiteName:container:));
 
-		// Read from the extension's own Info.plist rather than written in: a
-		// Facebook update is free to rename the class, and the fallback is
-		// only there for a build whose plist cannot be read.
+		// From the extension's own Info.plist, since a Facebook update is free
+		// to rename the class; the fallback is for an unreadable plist.
 		NSDictionary *extension = NSBundle.mainBundle.infoDictionary[@"NSExtension"];
 		NSString *principal = [extension isKindOfClass:NSDictionary.class]
 		                          ? extension[@"NSExtensionPrincipalClass"]
@@ -321,8 +318,6 @@ __attribute__((constructor)) static void FBPNotifyBridgeInit() {
 			}
 		}
 
-#if FBP_DIAG
-
 		// Grafted on first: fbpExchange needs both methods on the same class.
 		if (service) {
 			SEL replacements[2] = {
@@ -342,7 +337,6 @@ __attribute__((constructor)) static void FBPNotifyBridgeInit() {
 				fbpExchange(service, originals[i], replacements[i]);
 			}
 		}
-#endif
 
 		PILog(@"notify bridge loaded into %@ (container=%d, suite=%d)",
 			  NSBundle.mainBundle.bundleIdentifier, container, suite);
