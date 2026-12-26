@@ -56,6 +56,142 @@ void FBPDiagLogv(NSString *format, ...) {
 }
 #endif
 
+#pragma mark - The empty card iOS 27 draws behind the sheet
+
+#import <UIKit/UIKit.h>
+
+// FBComposerLiteLaunchViewController carries no content of its own: the real
+// UI is put over it by FBComposerLiteNavigationController as a custom bottom
+// sheet, and the host app is meant to show through everywhere else. iOS 27
+// wraps the extension's root in a formSheet all the same, and UIKit paints
+// that card's UIDropShadowView with systemBackgroundColor, turning the whole
+// screen above the "Share to" panel into a solid slab. On iOS 18 the same
+// sheet shows Photos behind it. UIKit itself uses this colour at alpha 0 when
+// it wants the card invisible, which is exactly what is restored here.
+static void FBPShareClearSheetCard(UIViewController *vc) {
+	for (UIView *view = vc.viewIfLoaded.superview; view; view = view.superview) {
+		if (![NSStringFromClass(view.class) isEqualToString:@"UIDropShadowView"]) {
+			continue;
+		}
+		UIColor *painted = view.backgroundColor;
+		if (painted && CGColorGetAlpha(painted.CGColor) == 0) {
+			return;  // already cleared; setting it again would loop the layout
+		}
+		view.backgroundColor = UIColor.clearColor;
+		view.opaque = NO;
+		for (UIView *child in view.subviews) {
+			// The card's drop shadow, which would otherwise ring nothing.
+			if ([NSStringFromClass(child.class) isEqualToString:@"_UIRoundedRectShadowView"]) {
+				child.hidden = YES;
+			}
+		}
+		return;
+	}
+}
+
+@interface UIViewController (FBPShareBridgeChrome)
+- (void)fbpShare_viewDidLayoutSubviews;
+@end
+
+@implementation UIViewController (FBPShareBridgeChrome)
+
+// After the exchange this selector is the original implementation. Re-asserted
+// on every layout because UIKit repaints the card on a trait change.
+- (void)fbpShare_viewDidLayoutSubviews {
+	[self fbpShare_viewDidLayoutSubviews];
+	static Class launch;
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{ launch = objc_getClass("FBComposerLiteLaunchViewController"); });
+	if (launch && [self isKindOfClass:launch]) {
+		FBPShareClearSheetCard(self);
+	}
+}
+
+@end
+
+#if FBP_DIAG
+#pragma mark - What the sheet actually looks like
+
+// Diagnostic only: prints what the process ended up with, so nothing about the
+// sheet has to be guessed at from the binary.
+
+static NSString *FBPShareStyleName(UIUserInterfaceStyle style) {
+	if (style == UIUserInterfaceStyleDark) return @"dark";
+	if (style == UIUserInterfaceStyleLight) return @"light";
+	return @"unspecified";
+}
+
+static void FBPShareDescribeVC(UIViewController *vc, int depth) {
+	if (!vc || depth > 8) return;
+	NSString *pad = [@"" stringByPaddingToLength:(NSUInteger)depth * 2 withString:@" " startingAtIndex:0];
+	UIView *view = vc.isViewLoaded ? vc.view : nil;
+	FBPShareLog(@"%@vc %@ frame %@ bg %@ modal %ld trait %@", pad, NSStringFromClass(vc.class),
+	            view ? NSStringFromCGRect(view.frame) : @"(view not loaded)",
+	            view.backgroundColor ?: (id)@"(nil)", (long)vc.modalPresentationStyle,
+	            FBPShareStyleName(vc.traitCollection.userInterfaceStyle));
+	if (@available(iOS 15.0, *)) {
+		UISheetPresentationController *sheet = vc.sheetPresentationController;
+		if (sheet) {
+			FBPShareLog(@"%@  sheet detents %@ selected %@ grabber %d", pad,
+			            [sheet.detents valueForKey:@"identifier"] ?: @"(none)",
+			            sheet.selectedDetentIdentifier ?: @"(nil)", sheet.prefersGrabberVisible);
+		}
+	}
+	for (UIViewController *child in vc.childViewControllers) FBPShareDescribeVC(child, depth + 1);
+	if (vc.presentedViewController) FBPShareDescribeVC(vc.presentedViewController, depth + 1);
+}
+
+static void FBPShareDescribeView(UIView *view, int depth) {
+	if (!view || depth > 5) return;
+	NSString *pad = [@"" stringByPaddingToLength:(NSUInteger)depth * 2 withString:@" " startingAtIndex:0];
+	FBPShareLog(@"%@view %@ %@ bg %@ opaque %d alpha %.2f hidden %d", pad,
+	            NSStringFromClass(view.class), NSStringFromCGRect(view.frame),
+	            view.backgroundColor ?: (id)@"(nil)", view.isOpaque, view.alpha, view.hidden);
+	NSUInteger shown = 0;
+	for (UIView *child in view.subviews) {
+		if (shown++ >= 10) break;
+		FBPShareDescribeView(child, depth + 1);
+	}
+}
+
+// An app extension has no sharedApplication, so the window cannot be reached
+// from above: it is caught on the way up, from the first view controller that
+// appears, and dumped once the sheet has settled.
+static void FBPShareDumpWindow(UIWindow *window, const char *when) {
+	FBPShareLog(@"--- UI at %s ---", when);
+	if (!window) { FBPShareLog(@"no window"); return; }
+	FBPShareLog(@"window %@ %@ override %@ trait %@ bg %@ level %.0f",
+	            NSStringFromClass(window.class), NSStringFromCGRect(window.frame),
+	            FBPShareStyleName(window.overrideUserInterfaceStyle),
+	            FBPShareStyleName(window.traitCollection.userInterfaceStyle),
+	            window.backgroundColor ?: (id)@"(nil)", window.windowLevel);
+	FBPShareDescribeVC(window.rootViewController, 1);
+	FBPShareDescribeView(window, 1);
+}
+
+@interface UIViewController (FBPShareBridge)
+- (void)fbpShare_viewDidAppear:(BOOL)animated;
+@end
+
+@implementation UIViewController (FBPShareBridge)
+
+// After the exchange this selector is the original implementation.
+- (void)fbpShare_viewDidAppear:(BOOL)animated {
+	[self fbpShare_viewDidAppear:animated];
+	static BOOL caught = NO;
+	UIWindow *window = self.view.window;
+	if (caught || !window) return;
+	caught = YES;
+	for (NSNumber *delay in @[ @1.0, @3.5 ]) {
+		const char *when = delay.doubleValue < 2 ? "1s after first appear" : "3.5s after first appear";
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+		               dispatch_get_main_queue(), ^{ FBPShareDumpWindow(window, when); });
+	}
+}
+
+@end
+#endif
+
 #pragma mark - App-Group container
 
 @interface NSFileManager (FBPShareBridge)
@@ -162,7 +298,13 @@ __attribute__((constructor)) static void FBPShareBridgeInit() {
 			@selector(_initWithSuiteName:container:),
 			@selector(initFBPShareWithSuiteName:container:));
 
-		FBPShareLog(@"loaded into %@ (container=%d, suite=%d)",
-		            NSBundle.mainBundle.bundleIdentifier ?: @"(unknown)", container, suite);
+		FBPShareLog(@"loaded into %@ (container=%d, suite=%d, Info.plist style %@)",
+		            NSBundle.mainBundle.bundleIdentifier ?: @"(unknown)", container, suite,
+		            NSBundle.mainBundle.infoDictionary[@"UIUserInterfaceStyle"] ?: @"(unset)");
+
+#if FBP_DIAG
+		fbpShareExchange([UIViewController class], @selector(viewDidAppear:),
+		                 @selector(fbpShare_viewDidAppear:));
+#endif
 	}
 }

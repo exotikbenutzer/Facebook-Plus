@@ -392,13 +392,15 @@ class ExtensionBridge:
     # the extension at launch.
     BUNDLE_REL = "Payload/Facebook.app/PlugIns"
 
-    def __init__(self, paths, debug, name, appex, label):
+    def __init__(self, paths, debug, name, appex, label, info_plist=None):
         self.paths = paths
         self.debug = debug
         self.name = name                                    # FBPNotifyBridge
         self.appex_rel = self.BUNDLE_REL + "/" + appex + ".appex"
         self.exe_name = appex
         self.label = label
+        # Keys to set in the extension's own Info.plist, in the same pass.
+        self.info_plist = info_plist or {}
         self.src_dir = paths.root / name / "src"
         self.built = self.src_dir / ".theos" / "obj" / (name + ".dylib")
         self.dylib = paths.packages / (name + ".dylib")
@@ -476,6 +478,7 @@ class ExtensionBridge:
         except OSError:
             pass
 
+        self._patch_info_plist(appex)
         shutil.copy2(self.dylib, appex / (self.name + ".dylib"))
         subprocess.run([tool, "--weak", "--inplace", "--all-yes",
                         "@executable_path/" + self.name + ".dylib", str(exe)],
@@ -492,6 +495,25 @@ class ExtensionBridge:
             ents.unlink()
         Log.info(self.label + " injected into " + self.exe_name + ".appex.")
         return True
+
+    def _patch_info_plist(self, appex):
+        if not self.info_plist:
+            return
+        path = appex / "Info.plist"
+        try:
+            with open(path, "rb") as fh:
+                info = plistlib.load(fh)
+        except (OSError, plistlib.InvalidFileException):
+            Log.warn(self.exe_name + ".appex has no readable Info.plist — keys left as they are.")
+            return
+        changed = {key: value for key, value in self.info_plist.items() if info.get(key) != value}
+        if not changed:
+            return
+        info.update(changed)
+        with open(path, "wb") as fh:
+            plistlib.dump(info, fh)
+        Log.info(self.exe_name + ".appex Info.plist: "
+                 + ", ".join(k + " = " + str(v) for k, v in sorted(changed.items())))
 
     @classmethod
     def inject_all(cls, ipa_path, bridges):
@@ -718,7 +740,11 @@ class IpaInjector:
             for name, appex, label in (
                     ("FBPNotifyBridge", "NotificationServiceExtension", "notification session bridge"),
                     ("FBPShareBridge", "ShareExtension", "share extension bridge")):
-                shim = ExtensionBridge(self.paths, self.debug, name, appex, label)
+                # Facebook pins the share extension to light mode in its own
+                # Info.plist, which UIKit applies process-wide before any code
+                # of ours runs; "Automatic" hands it back to the system.
+                keys = {"UIUserInterfaceStyle": "Automatic"} if appex == "ShareExtension" else None
+                shim = ExtensionBridge(self.paths, self.debug, name, appex, label, keys)
                 if shim.build():
                     bridges.append(shim)
 

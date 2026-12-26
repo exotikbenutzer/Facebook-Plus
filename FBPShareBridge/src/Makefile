@@ -41,7 +41,7 @@ FBPShareBridge_CFLAGS = -DFBP_DIAG=1
 endif
 
 FBPShareBridge_CFLAGS += -fobjc-arc -Wno-deprecated-declarations -I../../src/PluginsInject -DFBP_SHARE_BRIDGE=1
-FBPShareBridge_FRAMEWORKS = Foundation Security MobileCoreServices
+FBPShareBridge_FRAMEWORKS = Foundation Security MobileCoreServices UIKit
 FBPShareBridge_INSTALL_PATH = /Applications/Facebook.app/PlugIns/ShareExtension.appex
 
 include $(THEOS_MAKE_PATH)/library.mk
