@@ -322,8 +322,6 @@
 "row.oled.title" = "Mode Gelap OLED";
 "row.oleddividers.desc" = "Mempertahankan garis tipis antar postingan di mode OLED. Matikan untuk feed sepenuhnya hitam.";
 "row.oleddividers.title" = "Tampilkan Pembatas Postingan";
-"row.oledgreydiag.desc" = "Mencatat permukaan besar yang dibiarkan kelabu oleh OLED, untuk laporan bug. Hanya pada build diagnostik.";
-"row.oledgreydiag.title" = "Catat Permukaan Kelabu";
 "row.plusmode.desc" = "Metode membuka fitur Plus. Jika salah satu tidak berhasil, coba yang lain.";
 "row.plusmode.direct" = "Hook langsung";
 "row.plusmode.title" = "Metode Buka";

@@ -715,12 +715,12 @@ to `zsign`, so the local device test exercises the extension-injection path too.
 
 ### Tracing it on a device
 
-**This dylib always traces, release builds included.** Its `Makefile` sets
-`-DFBP_DIAG=1` itself rather than taking it from the environment, and always
-compiles `src/Core/FBPTrace.m`. An extension gets no console of its own and
-cannot be attached to from the settings page, so a trace that is only in a
-diagnostic build is a trace nobody has when it matters. The main tweak and
-`FBPShareBridge` are unaffected: the flag is per target.
+**Everything traces now, release builds included.** There is no diagnostic
+build left to forget: the trace is compiled unconditionally across the tweak
+and both extension shims, and what it records is chosen at runtime by the
+switches on the settings page's Logs screen. An extension gets no console of
+its own and cannot be attached to from that page, so a trace that exists only
+in a diagnostic build is a trace nobody has when it matters.
 
 What it records: the access group this process resolved and *how*, every
 container redirect, every `SecItem*` call with its requested group and

@@ -145,7 +145,6 @@ NSString *const FBPKeyMetaPlusMode     = @"metaFacebookPlusMode";
 NSString *const FBPKeyAudioFocus       = @"audioFocus";
 NSString *const FBPKeyLinksInSafari    = @"linksInSafari";
 NSString *const FBPKeyLogsKeep         = @"logsKeep";
-NSString *const FBPKeyOLEDGreyDiag     = @"oledGreyDiag";
 NSString *const FBPKeyKeychainRebind   = @"keychainRebind";
 NSString *const FBPKeyNotifClientSync  = @"notifClientSync";
 NSString *const FBPKeyNotifFlatList    = @"notifFlatList";

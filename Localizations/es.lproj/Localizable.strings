@@ -322,8 +322,6 @@
 "row.oled.title" = "Modo oscuro OLED";
 "row.oleddividers.desc" = "Mantiene las líneas tenues entre publicaciones en modo OLED. Desactívalo para un feed totalmente negro.";
 "row.oleddividers.title" = "Mostrar separadores de publicaciones";
-"row.oledgreydiag.desc" = "Registra las superficies grandes que OLED dejó en gris, para informes de errores. Solo en compilaciones de diagnóstico.";
-"row.oledgreydiag.title" = "Registrar superficies grises";
 "row.plusmode.desc" = "Método de desbloqueo de Plus. Si uno no funciona, prueba con el otro.";
 "row.plusmode.direct" = "Hook directo";
 "row.plusmode.title" = "Método de desbloqueo";

@@ -322,8 +322,6 @@
 "row.oled.title" = "OLED डार्क मोड";
 "row.oleddividers.desc" = "OLED मोड में पोस्ट के बीच की हल्की लाइनें रखता है। बंद करने पर पूरी फ़ीड काली हो जाती है।";
 "row.oleddividers.title" = "पोस्ट डिवाइडर दिखाएं";
-"row.oledgreydiag.desc" = "OLED ने जो बड़ी सतहें ग्रे छोड़ दी हैं, उन्हें बग रिपोर्ट के लिए लॉग करता है। केवल डायग्नोस्टिक बिल्ड में।";
-"row.oledgreydiag.title" = "ग्रे सरफेस लॉग करें";
 "row.plusmode.desc" = "Plus सुविधाएँ अनलॉक करने का तरीका। यदि एक काम न करे, तो दूसरा आज़माएँ।";
 "row.plusmode.direct" = "डायरेक्ट हुक";
 "row.plusmode.title" = "अनलॉक तरीका";

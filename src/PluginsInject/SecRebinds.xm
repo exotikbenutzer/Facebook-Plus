@@ -34,15 +34,15 @@ static OSStatus (*origSecItemDelete)(CFDictionaryRef query);
 
 #pragma mark - Runtime switch
 
-// Shared with FBPNotifyBridge.dylib, which compiles this with neither UIKit
-// nor the settings code on its include path, so the preference comes straight
-// from the defaults suite. Mirrors FBPPrefs.m and FBPlus.m — keep in step.
+// Shared with the extension shims, which compile this with neither UIKit nor
+// the settings code on the include path, so the preference comes straight from
+// the defaults suite. Mirrors FBPPrefs.m and FBPlus.m — keep in step.
 static NSString *const kPrefsSuite = @"com.shajon.fbplus";
 static NSString *const kPrefKeychainRebind = @"keychainRebind";
 static NSString *const kPrefsDidChange = @"FBPlusSettingsDidChangeNotification";
 
-// Cached before the rebinds and refreshed on change. READING NSUserDefaults
-// INSIDE A SecItem SHIM COULD RE-ENTER IT, so it is never read on that path.
+// Cached before the rebinds, refreshed on change: reading NSUserDefaults inside
+// a SecItem shim could re-enter it, so it is never read on that path.
 static BOOL gKeychainRebindEnabled = YES;
 
 // Unset means on: an extension reads its own empty domain and must keep it.
@@ -68,14 +68,13 @@ static void primeKeychainRebindPref() {
 
 #pragma mark - Resolving the access group we can actually hold
 
-// The probe item is deliberately AfterFirstUnlock: SecItemAdd defaults to
-// WhenUnlocked, and push delivery routinely happens with the device locked,
-// where such an item is unreadable. ".afu" keeps an older item out of the way.
+// Deliberately AfterFirstUnlock: SecItemAdd defaults to WhenUnlocked, and push
+// delivery happens with the device locked, where that item is unreadable.
+// ".afu" keeps an older item out of the way.
 static NSString *const kProbeAccount = @"com.shajon.fbplus.accessGroupProbe.afu";
 
-// Ask the keychain where an item with no explicit access group lands: ground
-// truth, whatever the entitlements say. Calls the ORIGINAL SecItem* functions,
-// because this runs from inside the shims and would otherwise recurse.
+// Where does an item with no explicit access group land? Ground truth, whatever
+// the entitlements say. Calls the ORIGINAL SecItem*, or it would recurse.
 static NSString *probeAccessGroupSentinel(OSStatus *statusOut) {
 	if (!origSecItemCopyMatching || !origSecItemAdd) {
 		if (statusOut) *statusOut = errSecUnimplemented;
@@ -248,7 +247,6 @@ static NSDictionary *effectiveUpdateAttributes(CFDictionaryRef attributes) {
 
 #pragma mark - Tracing
 
-#if DEBUG || FBP_DIAG
 static NSString *describeAction(FBPAccessGroupAction action) {
 	switch (action) {
 		case FBPAccessGroupLeave: return @"untouched";
@@ -259,11 +257,10 @@ static NSString *describeAction(FBPAccessGroupAction action) {
 
 // Off unless asked for, and the test is a relaxed atomic load.
 //
-// These shims see EVERY SecItem call in the process, including the auth path
-// upstream of the feed query. A line per call puts a file write, under a lock
-// shared with every other logger, in front of work the app is waiting on.
-// Mirrored by fbpRefreshSecTracing() rather than read per call, which would be
-// the same mistake in a smaller hat.
+// These shims see EVERY SecItem call in the process, the auth path upstream of
+// the feed query included. A line per call puts a file write, under a lock
+// shared with every other logger, in front of work the app waits on. Mirrored
+// by fbpRefreshSecTracing() rather than read per call.
 static atomic_bool gFBPTraceSecItem = false;
 
 void fbpRefreshSecTracing(void) {
@@ -278,7 +275,7 @@ void fbpRefreshSecTracing(void) {
 #endif
 }
 
-// FBP_DIAG also names service and account, to tell one call from another.
+// Names the service and account too, to tell one call from another.
 static void logSecCall(const char *name, CFDictionaryRef query, OSStatus status) {
 	if (!atomic_load_explicit(&gFBPTraceSecItem, memory_order_relaxed)) return;
 
@@ -294,10 +291,6 @@ static void logSecCall(const char *name, CFDictionaryRef query, OSStatus status)
 	           incoming[(__bridge NSString *)kSecAttrAccount] ?: @"(unset)",
 	           group ?: @"(unset)", action, (int)status);
 }
-#else
-#define logSecCall(name, query, status) do {} while (0)
-void fbpRefreshSecTracing(void) {}
-#endif
 
 #pragma mark - Shims
 

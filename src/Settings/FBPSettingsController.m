@@ -86,9 +86,7 @@ static NSString *const kActionCheckUpdate = @"checkUpdate";
 static NSString *const kActionDownloads   = @"downloads";
 static NSString *const kActionLogExport  = @"logExport";
 static NSString *const kActionNotifyExport = @"notifyExport";
-#if FBP_DIAG
 static NSString *const kActionNotifyTest   = @"notifyTest";
-#endif
 static NSString *const kActionLogClear   = @"logClear";
 static NSString *const kActionPlusMode   = @"plusMode";
 
@@ -334,7 +332,6 @@ static UIImage *FBPSettingsIcon(NSString *name) {
     // asks for a height, and the labels fill it.
     [super layoutSubviews];
 
-#if FBP_DIAG
     // The card is the cell's own background, so both gaps are measured against
     // the cell. The accessory's own subview is reported too: a switch can draw
     // itself wider than the box it was given.
@@ -361,7 +358,6 @@ static UIImage *FBPSettingsIcon(NSString *name) {
                 self.bounds.size.width - CGRectGetMaxX(acc),
                 inner ? self.bounds.size.width - CGRectGetMaxX(innerRect) : -1.0);
     }
-#endif
 }
 
 - (void)prepareForReuse {
@@ -924,13 +920,11 @@ static NSArray *FBPNotifyDiagnosticSections(void) {
     NSMutableArray *actions = [NSMutableArray arrayWithObject:
         FBPActionRow(kActionNotifyExport, FBPL(@"row.notifyexport.title"),
                      FBPL(@"row.notifyexport.desc"), @"square.and.arrow.up", NO)];
-#if FBP_DIAG
     // Deliberately not localized: a diagnostic build is ours, and a string
     // nobody outside this room reads does not belong in seventeen catalogs.
     [actions addObject:FBPActionRow(kActionNotifyTest, @"Send Test Notification",
                                     @"Posts one through the app's own notification centre.",
                                     @"bell.badge.fill", NO)];
-#endif
     return @[
         FBPSection(nil, rows),
         FBPSection(footer, actions),
@@ -1167,14 +1161,10 @@ static NSArray<NSDictionary *> *FBPCategoryCatalog(void) {
                            @"doc.text", nil),
                 FBPSwitchRow(FBPKeyLogsKeep, FBPL(@"row.logskeep.title"),
                              FBPL(@"row.logskeep.desc"), @"tray.and.arrow.down.fill"),
-#if FBP_DIAG
-                FBPSwitchRow(FBPKeyOLEDGreyDiag, FBPL(@"row.oledgreydiag.title"),
-                             FBPL(@"row.oledgreydiag.desc"), @"ladybug.fill"),
                 FBPSwitchRow(FBPKeyLogFeedUnits, FBPL(@"row.logfeedunits.title"),
                              FBPL(@"row.logfeedunits.desc"), @"ladybug.fill"),
                 FBPSwitchRow(FBPKeyLogKeychain, FBPL(@"row.logkeychain.title"),
                              FBPL(@"row.logkeychain.desc"), @"ladybug.fill"),
-#endif
             ]),
             FBPSection(nil, @[
                 FBPActionRow(kActionLogExport, FBPL(@"row.logexport.title"),
@@ -1308,12 +1298,10 @@ static NSArray<NSDictionary *> *FBPCategories(void) {
         [self exportLogs];
     } else if ([action isEqualToString:kActionNotifyExport]) {
         [self exportNotificationReport];
-#if FBP_DIAG
     } else if ([action isEqualToString:kActionNotifyTest]) {
         [FBPNotifyDiagnostics sendTestNotification:^(NSString *message, BOOL ok) {
             [FBPToastManager.shared showMessage:message success:ok];
         }];
-#endif
     } else if ([action isEqualToString:kActionLogClear]) {
         FBPLogClear();
         // Rebuild the page so the "Recorded Lines" row drops to 0 at once, instead

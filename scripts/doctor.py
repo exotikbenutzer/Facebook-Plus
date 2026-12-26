@@ -287,9 +287,7 @@ class Toolchain:
         bridge_defines = ["-DFBP_NOTIFY_BRIDGE=1"]
         all_configs = [
             ("tweak", tweak_files, defines),
-            ("tweak+diag", tweak_files, defines + ["-DFBP_DIAG=1"]),
             ("bridge", bridge_files, bridge_defines),
-            ("bridge+diag", bridge_files, bridge_defines + ["-DFBP_DIAG=1"]),
         ]
         if not which:
             return [c for c in all_configs if c[1]]

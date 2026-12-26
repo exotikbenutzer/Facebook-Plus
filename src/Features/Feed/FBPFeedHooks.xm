@@ -257,12 +257,8 @@ static void FBPRefreshFeedUnitLogging(void) {
     // Diagnostic builds only, and off even there unless asked for: the probe
     // reads fourteen keys off every object the graph materialises and forces
     // fields Facebook would never have resolved. Read once, mirrored here.
-#if FBP_DIAG
     atomic_store_explicit(&gFBPLogFeedUnits, FBPEnabled(FBPKeyLogFeedUnits),
                           memory_order_relaxed);
-#else
-    atomic_store_explicit(&gFBPLogFeedUnits, false, memory_order_relaxed);
-#endif
 }
 
 /// `category` is what FBPCategoryMap() matches; the rest are neighbouring

@@ -322,8 +322,6 @@
 "row.oled.title" = "OLED 深色模式";
 "row.oleddividers.desc" = "在 OLED 模式下保留帖子之间的浅色分隔线。关闭则整个信息流全黑。";
 "row.oleddividers.title" = "显示帖子分隔线";
-"row.oledgreydiag.desc" = "记录 OLED 未变黑的大块灰色区域，供提交错误报告使用。仅在诊断版本中可用。";
-"row.oledgreydiag.title" = "记录灰色区域";
 "row.plusmode.desc" = "Plus 功能的解锁方式。若一种无效，请尝试另一种。";
 "row.plusmode.direct" = "直接挂钩";
 "row.plusmode.title" = "解锁方式";

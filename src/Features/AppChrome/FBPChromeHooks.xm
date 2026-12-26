@@ -257,7 +257,6 @@ static BOOL FBPIsWordmarkView(UIView *candidate) {
 /// What the top bar holds when the wordmark is not in it. Diagnostic builds
 /// only, once per launch, for a phone that cannot be attached to.
 static void FBPReportWordmarkMiss(UIView *bar) {
-#if FBP_DIAG
     static BOOL reported = NO;
     if (reported) return;
     reported = YES;
@@ -292,7 +291,6 @@ static void FBPReportWordmarkMiss(UIView *bar) {
                 candidate.accessibilityLabel ?: @"(nil)",
                 NSStringFromCGRect(inWindow));
     }
-#endif
 }
 
 /// Long press on the top "facebook" wordmark opens Facebook Plus settings.

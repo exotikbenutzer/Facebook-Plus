@@ -45,11 +45,7 @@ FBPNotifyBridge_FILES += ../../src/Core/FBPTrace.m
 
 # FBP_NOTIFY_BRIDGE tells the shared src/PluginsInject sources they are being
 # compiled into this dylib, so they can stay inert outside an app extension.
-# FBP_DIAG is on here whatever the environment says, so the trace is in a
-# release build too. It is per target: the main tweak and FBPShareBridge keep
-# their own setting. The shared sources under src/PluginsInject log through the
-# same macro, so this is what puts THEIR lines in the file as well.
-FBPNotifyBridge_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -I../../src/PluginsInject -DFBP_NOTIFY_BRIDGE=1 -DFBP_DIAG=1
+FBPNotifyBridge_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -I../../src/PluginsInject -DFBP_NOTIFY_BRIDGE=1
 # UserNotifications is what the extension is built on, so it costs nothing
 # and is what the suppression compensation is written against.
 FBPNotifyBridge_FRAMEWORKS = Foundation Security MobileCoreServices UserNotifications

@@ -322,8 +322,6 @@
 "row.oled.title" = "OLED ダークモード";
 "row.oleddividers.desc" = "OLEDモードで投稿間の薄い線を残します。オフにするとフィード全体が黒になります。";
 "row.oleddividers.title" = "投稿の区切り線を表示";
-"row.oledgreydiag.desc" = "OLED がグレーのままにした大きな領域を、バグ報告用に記録します。診断ビルドのみ。";
-"row.oledgreydiag.title" = "グレーの領域をログに記録";
 "row.plusmode.desc" = "Plus機能の解放方法です。片方で動作しない場合はもう片方をお試しください。";
 "row.plusmode.direct" = "直接フック";
 "row.plusmode.title" = "解除方法";

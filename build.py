@@ -7,7 +7,7 @@
 #
 # Options:
 #   --all / --rootless / --rootfull   scheme(s) to build (default --all)
-#   --debug                           build with FBP_DIAG=1 (the [FBPDIAG] trace)
+#   --debug                           ship the on-device inspector in the IPA
 #                                     and inject the on-device inspector into the IPA
 #   --ipa                             inject the rootless .deb into the Facebook IPA
 #   --no-ipa                          build the .deb package(s) only, no injection
@@ -114,11 +114,6 @@ class Paths:
     def make_env(self, debug=False):
         env = dict(os.environ)
         env["THEOS"] = self.theos()
-        if debug:
-            # The Makefile's own diagnostic switch. Theos has no version-suffix
-            # knob, so the artifacts are renamed on this side instead: see
-            # build_suffix().
-            env["FBP_DIAG"] = "1"
         return env
 
 
@@ -1267,7 +1262,7 @@ class FacebookPlus:
         print("                relative paths, arm64e arch)")
         print("  --trollfools  Build the TrollFools zip only (dylib + bundle)")
         print("  --all         Build every variant: rootless, rootfull, roothide and TrollFools (default)")
-        print("  --debug       Build with FBP_DIAG=1 (the [FBPDIAG] os_log trace); v" + version + ", names unchanged\n                The IPA also carries the on-device inspector, kept in test/ at\n                whatever its latest release names. FLEX_DEB=<path> pins one.")
+        print("  --debug       Ship the on-device inspector in the IPA; v" + version + ", names unchanged\n                The inspector is kept in test/ at whatever its latest release\n                names. FLEX_DEB=<path> pins one. The [FBPDIAG] trace is in\n                every build now, switched on the settings page's Logs screen.")
         print("  --ipa         Inject the rootless .deb into test/com.facebook.Facebook.ipa with cyan")
         print("  --no-ipa      Build the .deb package(s) only (skip IPA injection)")
         print("  --install     Sign + install over USB (devicectl, then ideviceinstaller).")

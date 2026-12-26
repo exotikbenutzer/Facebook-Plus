@@ -8,7 +8,6 @@
 
 NSString *bundleId;
 
-#if FBP_DIAG
 #import <os/log.h>
 
 #import "../Core/FBPTrace.h"
@@ -29,11 +28,10 @@ void FBPDiagLogv(NSString *format, ...) {
 	os_log(log, "[FBPDIAG] %{public}s", message.UTF8String ?: "(nil)");
 	FBPLogRecord(YES, @"diag", message);
 }
-#endif
 
 __attribute__((constructor)) static void PluginsInjectInit() {
-	// Two load commands for the bridge can be added independently, so this
-	// constructor can run TWICE in one process; it has to be idempotent.
+	// Two load commands can be added independently, so this constructor can
+	// run TWICE in one process; it has to be idempotent.
 	if (!fbpClaimProcessOnce("FBPPluginsInjectInstalled")) {
 		FBPDiagLog(@"PluginsInject constructor ran again — ignoring the duplicate");
 		return;
@@ -49,8 +47,7 @@ __attribute__((constructor)) static void PluginsInjectInit() {
 
 	bundleId = [[NSBundle mainBundle] bundleIdentifier];
 
-	// Before the rebinds: an XPC round trip that must not start from inside a
-	// keychain call, and it decides whether this layer acts at all.
+	// Before the rebinds: an XPC round trip that must not start inside one.
 	__attribute__((unused)) BOOL original = fbpProcessHasOriginalEntitlements();
 
 	// Must come first: the access-group probe calls the *original* SecItem*
@@ -68,9 +65,7 @@ __attribute__((constructor)) static void PluginsInjectInit() {
 	FBPDiagLog(@"process %@: access group at launch %@", bundleId ?: @"(unknown)",
 	           group ?: @"(unresolved, will retry)");
 
-#if FBP_DIAG
 	FBPDiagLog(@"trace file: %@ (%@)", FBPTraceFilePath(),
 	           FBPTraceFileIsShared() ? @"SHARED app-group container"
 	                                  : @"private Caches — NOT shared with the other process");
-#endif
 }

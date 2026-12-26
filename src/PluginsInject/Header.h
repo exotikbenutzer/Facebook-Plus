@@ -8,15 +8,8 @@
 #define PILog(fmt, ...) do {} while (0)
 #endif
 
-#if FBP_DIAG
 #define FBPDiagLog(fmt, ...) FBPDiagLogv(fmt, ##__VA_ARGS__)
 extern void FBPDiagLogv(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
-#else
-// Compiles to nothing but still references its arguments: a bare do {} while (0)
-// would leave a trace-only variable "set but not used" — -Werror under theos.
-NS_FORMAT_FUNCTION(1, 2) NS_INLINE void FBPDiagLogSink(NSString *format, ...) {}
-#define FBPDiagLog(fmt, ...) do { if (0) FBPDiagLogSink(fmt, ##__VA_ARGS__); } while (0)
-#endif
 
 // Resolved lazily and RETRIED; nil means unresolved, not final.
 extern NSString *fbpResolvedAccessGroup(void);

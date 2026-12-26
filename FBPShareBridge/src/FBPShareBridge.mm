@@ -20,9 +20,7 @@
 
 #import "Header.h"
 
-#if FBP_DIAG
 #import "../../src/Core/FBPTrace.h"
-#endif
 
 #pragma mark - Logging
 
@@ -40,12 +38,9 @@ static void FBPShareLog(NSString *format, ...) {
 	va_end(args);
 
 	os_log(log, "[FBPSHARE] %{public}s", message.UTF8String ?: "(nil)");
-#if FBP_DIAG
 	FBPLogRecord(YES, nil, message);
-#endif
 }
 
-#if FBP_DIAG
 // Paths.mm logs through this; its usual definition is in PluginsInject.mm.
 void FBPDiagLogv(NSString *format, ...) {
 	va_list args;
@@ -54,7 +49,6 @@ void FBPDiagLogv(NSString *format, ...) {
 	va_end(args);
 	FBPShareLog(@"%@", message);
 }
-#endif
 
 #pragma mark - The empty card iOS 27 draws behind the sheet
 

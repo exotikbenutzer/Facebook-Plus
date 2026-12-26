@@ -322,8 +322,6 @@
 "row.oled.title" = "OLED 純黑深色模式";
 "row.oleddividers.desc" = "在 OLED 模式下保留貼文之間的淺色分隔線。關閉則整個動態消息全黑。";
 "row.oleddividers.title" = "顯示貼文分隔線";
-"row.oledgreydiag.desc" = "記錄 OLED 未變黑的大塊灰色區域，供提交錯誤報告使用。僅限診斷版本。";
-"row.oledgreydiag.title" = "記錄灰色區域";
 "row.plusmode.desc" = "Plus 功能的解鎖方式。若其中一種無效，請嘗試另一種。";
 "row.plusmode.direct" = "直接掛鉤";
 "row.plusmode.title" = "解鎖方式";

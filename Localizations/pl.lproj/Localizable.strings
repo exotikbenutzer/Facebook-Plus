@@ -322,8 +322,6 @@
 "row.oled.title" = "Tryb ciemny OLED";
 "row.oleddividers.desc" = "Zachowuje cienkie linie między postami w trybie OLED. Wyłącz, aby uzyskać całkowicie czarny kanał.";
 "row.oleddividers.title" = "Pokaż separatory postów";
-"row.oledgreydiag.desc" = "Zapisuje duże powierzchnie pozostawione przez OLED na szaro, do zgłoszeń błędów. Tylko w wersjach diagnostycznych.";
-"row.oledgreydiag.title" = "Zapisuj szare powierzchnie";
 "row.plusmode.desc" = "Sposób odblokowania funkcji Plus. Jeśli jeden nie działa, wypróbuj drugi.";
 "row.plusmode.direct" = "Bezpośredni hook";
 "row.plusmode.title" = "Metoda odblokowania";

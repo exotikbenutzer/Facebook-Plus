@@ -575,7 +575,6 @@ static NSString *FBPNotifyPushEnvironment(void) {
 }
 
 
-#if FBP_DIAG
 
 #pragma mark - Test notification
 
@@ -638,6 +637,5 @@ static NSString *FBPNotifyPushEnvironment(void) {
     }];
 }
 
-#endif
 
 @end

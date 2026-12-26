@@ -322,8 +322,6 @@
 "row.oled.title" = "OLED-Dunkelmodus";
 "row.oleddividers.desc" = "Behält die feinen Linien zwischen Beiträgen im OLED-Modus. Aus für einen komplett schwarzen Feed.";
 "row.oleddividers.title" = "Beitragstrennlinien anzeigen";
-"row.oledgreydiag.desc" = "Protokolliert große Flächen, die OLED grau gelassen hat, für Fehlerberichte. Nur in Diagnose-Builds.";
-"row.oledgreydiag.title" = "Graue Flächen protokollieren";
 "row.plusmode.desc" = "Art der Plus-Freischaltung. Wenn eine Methode nicht funktioniert, versuche die andere.";
 "row.plusmode.direct" = "Direkter Hook";
 "row.plusmode.title" = "Freischaltmethode";

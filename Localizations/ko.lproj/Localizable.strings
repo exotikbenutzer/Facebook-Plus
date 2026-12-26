@@ -322,8 +322,6 @@
 "row.oled.title" = "OLED 다크 모드";
 "row.oleddividers.desc" = "OLED 모드에서 게시물 사이의 옅은 선을 유지합니다. 끄면 피드가 완전히 검게 됩니다.";
 "row.oleddividers.title" = "게시물 구분선 표시";
-"row.oledgreydiag.desc" = "OLED가 회색으로 남긴 큰 영역을 버그 신고용으로 기록합니다. 진단 빌드에서만 작동합니다.";
-"row.oledgreydiag.title" = "회색 영역 기록";
 "row.plusmode.desc" = "Plus 기능 잠금 해제 방식입니다. 하나가 작동하지 않으면 다른 방식을 시도해 보세요.";
 "row.plusmode.direct" = "직접 후크";
 "row.plusmode.title" = "잠금 해제 방식";

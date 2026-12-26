@@ -35,10 +35,7 @@ FBPShareBridge_FILES = \
 
 # Diagnostic builds also write into the shared trace file the app's
 # Settings page exports, so this process can be read without a Mac attached.
-ifeq ($(FBP_DIAG),1)
 FBPShareBridge_FILES += ../../src/Core/FBPTrace.m
-FBPShareBridge_CFLAGS = -DFBP_DIAG=1
-endif
 
 FBPShareBridge_CFLAGS += -fobjc-arc -Wno-deprecated-declarations -I../../src/PluginsInject -DFBP_SHARE_BRIDGE=1
 FBPShareBridge_FRAMEWORKS = Foundation Security MobileCoreServices UIKit

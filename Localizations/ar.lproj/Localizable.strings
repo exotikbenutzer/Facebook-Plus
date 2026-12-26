@@ -322,8 +322,6 @@
 "row.oled.title" = "الوضع الداكن OLED";
 "row.oleddividers.desc" = "يُبقي الخطوط الخفيفة بين المنشورات في وضع OLED. أوقِفها للحصول على خلاصة سوداء بالكامل.";
 "row.oleddividers.title" = "إظهار فواصل المنشورات";
-"row.oledgreydiag.desc" = "يسجّل الأسطح الكبيرة التي تركها OLED رمادية، لتقارير الأخطاء. في نسخ التشخيص فقط.";
-"row.oledgreydiag.title" = "تسجيل الأسطح الرمادية";
 "row.plusmode.desc" = "طريقة فتح ميزات Plus. إذا لم تنجح إحداها، جرب الأخرى.";
 "row.plusmode.direct" = "ربط مباشر";
 "row.plusmode.title" = "طريقة الفتح";
