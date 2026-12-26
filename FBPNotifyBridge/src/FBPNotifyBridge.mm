@@ -67,8 +67,7 @@
 
 @implementation NSUserDefaults (FBPNotifyBridge)
 
-// Mirrors -[NSUserDefaults _initWithSuiteName:container:] in SideloadFix.xm;
-// after the exchange this selector *is* the original, so it is the %orig.
+// Mirrors SideloadFix.xm; after the exchange this selector IS the original.
 - (instancetype)initFBPWithSuiteName:(NSString *)suiteName container:(NSURL *)container {
 	PILog(@"hooking NSUserDefaults init...");
 
@@ -270,8 +269,8 @@ __attribute__((constructor)) static void FBPNotifyBridgeInit() {
 			return;
 		}
 
-		// Extensions only: in the main app FacebookPlus.dylib installs all of this.
-		if (!fbpIsAppExtensionProcess()) {
+		// The notification service alone: no other appex wants a push hook.
+		if (!fbpIsExtensionPoint(@"com.apple.usernotifications.service")) {
 			return;
 		}
 

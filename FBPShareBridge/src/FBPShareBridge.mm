@@ -195,7 +195,7 @@ __attribute__((constructor)) static void FBPShareBridgeInit() {
 		if (!fbpClaimProcessOnce("FBPShareBridgeInstalled")) {
 			return;
 		}
-		if (!fbpIsAppExtensionProcess()) {
+		if (!fbpIsExtensionPoint(@"com.apple.share-services")) {
 			return;
 		}
 

@@ -32,6 +32,7 @@ extern void fbpRefreshSecTracing(void);
 
 extern BOOL fbpClaimProcessOnce(const char *name);
 extern BOOL fbpIsAppExtensionProcess(void);
+extern BOOL fbpIsExtensionPoint(NSString *identifier);
 extern BOOL createDirectoryIfNotExists(NSString *path);
 extern BOOL prepareGroupContainer(NSURL *container);
 extern BOOL prepareDefaultsContainer(NSURL *container);
