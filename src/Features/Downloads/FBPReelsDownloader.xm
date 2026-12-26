@@ -276,6 +276,41 @@ static BOOL FBPCinemaWanted(void) {
     return [FBPPrefs.shared boolForKey:FBPKeyReelsCinema];
 }
 
+// A faded bar still reserves its strip of layout, and FBTabBarAndContentView's
+// own #252728 fill shows through it: the grey card under a reel. That view
+// cannot be hidden, it wraps the whole screen, but Facebook has a switch for
+// letting the content take the bar's space, and the reel then reaches the
+// bottom of the window. Measured on an iPhone SE: the content view goes from
+// 375x623 to 375x667, and the cell sizing above finally has the full height to
+// measure against.
+static __weak UIViewController *gExtendedTabBarOwner = nil;
+static BOOL gExtendedWasAlreadyOn = NO;
+
+static UIViewController *FBPTabBarContentController(UIView *root, NSInteger depth) {
+    if (!root || depth > 80) return nil;
+    if ([NSStringFromClass(root.class) isEqualToString:@"FBTabBarAndContentView"]) {
+        UIResponder *owner = root.nextResponder;
+        if ([owner isKindOfClass:UIViewController.class] &&
+            [owner respondsToSelector:@selector(setExtendViewBelowTabBar:)] &&
+            [owner respondsToSelector:@selector(extendViewBelowTabBar)]) {
+            return (UIViewController *)owner;
+        }
+    }
+    for (UIView *sub in root.subviews) {
+        UIViewController *found = FBPTabBarContentController(sub, depth + 1);
+        if (found) return found;
+    }
+    return nil;
+}
+
+static BOOL FBPContentReachesBottom(UIViewController *owner) {
+    return ((BOOL (*)(id, SEL))objc_msgSend)(owner, @selector(extendViewBelowTabBar));
+}
+
+static void FBPSetContentReachesBottom(UIViewController *owner, BOOL reaches) {
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(owner, @selector(setExtendViewBelowTabBar:), reaches);
+}
+
 // Fade the window's tab bar(s) out and remember them.
 static void FBPHideTabBars(UIWindow *window) {
     if (!window) return;
@@ -287,6 +322,13 @@ static void FBPHideTabBars(UIWindow *window) {
         bar.userInteractionEnabled = NO;
         bar.alpha = 0.0;
     }
+
+    if (gExtendedTabBarOwner) return;
+    UIViewController *owner = FBPTabBarContentController(window, 0);
+    if (!owner) return;
+    gExtendedTabBarOwner = owner;
+    gExtendedWasAlreadyOn = FBPContentReachesBottom(owner);
+    if (!gExtendedWasAlreadyOn) FBPSetContentReachesBottom(owner, YES);
 }
 
 // Cheap per-frame top-up: keep already-found bars faded without re-walking the
@@ -297,10 +339,23 @@ static void FBPReassertHiddenTabBars(void) {
     for (UIView *bar in gHiddenTabBars) {
         if (bar.window && bar.alpha > 0.01) bar.alpha = 0.0;
     }
+
+    // Written only once it has drifted back: the setter lays the container out
+    // again, so writing it every tick would cost a layout pass per frame.
+    UIViewController *owner = gExtendedTabBarOwner;
+    if (owner && !FBPContentReachesBottom(owner)) FBPSetContentReachesBottom(owner, YES);
 }
 
 // Restore every faded tab bar and forget them.
 static void FBPShowTabBars(void) {
+    // Before the early return below: the bar's space has to come back even on
+    // a path that found nothing to fade.
+    if (UIViewController *owner = gExtendedTabBarOwner) {
+        if (!gExtendedWasAlreadyOn) FBPSetContentReachesBottom(owner, NO);
+        gExtendedTabBarOwner = nil;
+        gExtendedWasAlreadyOn = NO;
+    }
+
     if (!gHiddenTabBars || gHiddenTabBars.count == 0) return;
     for (UIView *bar in gHiddenTabBars) {
         bar.alpha = 1.0;
