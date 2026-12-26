@@ -5,7 +5,14 @@
 
 BOOL createDirectoryIfNotExists(NSString *path) {
 	NSFileManager *fileManager = [NSFileManager defaultManager];
-	if ([fileManager fileExistsAtPath:path]) {
+	// isDirectory, not bare existence: a plain file sitting on the name is not
+	// a container, and the callers promise their result can be opened as one.
+	BOOL isDirectory = NO;
+	if ([fileManager fileExistsAtPath:path isDirectory:&isDirectory]) {
+		if (!isDirectory) {
+			PILog(@"a file, not a directory, is already at path: %@", path);
+			return NO;
+		}
 		PILog(@"directory already exists: %@", path);
 		return YES;
 	}

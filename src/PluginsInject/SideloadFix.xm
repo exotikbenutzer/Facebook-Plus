@@ -32,10 +32,19 @@
 
 	// Prepared, not just created: a real group container comes with
 	// Library/Caches, and code writing a temporary file there does not make it.
+	// Handed back ONLY once it is really there. Facebook's mobile config opens
+	// this directory with the throwing std::filesystem calls and catches
+	// nothing, so a path we failed to prepare is not a degraded container, it
+	// is an uncaught C++ exception two seconds into launch. The defaults hook
+	// below has always fallen back on this; this one used to return the path
+	// whatever happened.
 	if (NSURL *ourAppGroupURL = getAppGroupPathIfExists()) {
 		NSURL *fakeAppGroupURL = [ourAppGroupURL URLByAppendingPathComponent:groupIdentifier];
-		prepareGroupContainer(fakeAppGroupURL);
-		return fakeAppGroupURL;
+		if (prepareGroupContainer(fakeAppGroupURL)) {
+			return fakeAppGroupURL;
+		}
+		PILog(@"could not prepare '%@' in the app group container — falling back to Documents",
+			  groupIdentifier);
 	}
 
 	NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
