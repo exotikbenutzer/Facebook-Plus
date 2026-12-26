@@ -322,14 +322,14 @@
 "row.oled.title" = "Chế độ tối OLED";
 "row.oleddividers.desc" = "Giữ các đường mảnh giữa các bài viết ở chế độ OLED. Tắt để có bảng tin đen hoàn toàn.";
 "row.oleddividers.title" = "Hiện đường phân cách bài viết";
-"row.oledgreydiag.desc" = "Ghi lại những vùng lớn mà OLED để lại màu xám, phục vụ báo cáo lỗi. Chỉ có trong bản chẩn đoán.";
-"row.oledgreydiag.title" = "Ghi lại các vùng xám";
 "row.plusmode.desc" = "Cách mở khóa các tính năng Plus. Nếu cách này không hiệu quả, hãy thử cách còn lại.";
 "row.plusmode.direct" = "Hook trực tiếp";
 "row.plusmode.title" = "Cách mở khóa";
 "row.plusmode.trial" = "Dùng thử";
 "row.reelscinema.desc" = "Ẩn thanh thẻ khi xem Reels và phóng video lấp vào khoảng trống đó.";
 "row.reelscinema.title" = "Reels toàn màn hình";
+"row.reelshideseekbar.desc" = "Giữ thanh tiến trình của Reels ngoài màn hình, cùng dải chạm đưa nó trở lại.";
+"row.reelshideseekbar.title" = "Ẩn thanh tua";
 "row.reelspip.desc" = "Hiện nút Hình trong hình trên Reels, để video tiếp tục chạy trong một cửa sổ nổi.";
 "row.reelspip.title" = "Bật Hình trong hình";
 "row.reset.title" = "Đặt lại tất cả cài đặt";

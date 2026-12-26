@@ -322,14 +322,14 @@
 "row.oled.title" = "OLED डार्क मोड";
 "row.oleddividers.desc" = "OLED मोड में पोस्ट के बीच की हल्की लाइनें रखता है। बंद करने पर पूरी फ़ीड काली हो जाती है।";
 "row.oleddividers.title" = "पोस्ट डिवाइडर दिखाएं";
-"row.oledgreydiag.desc" = "OLED ने जो बड़ी सतहें ग्रे छोड़ दी हैं, उन्हें बग रिपोर्ट के लिए लॉग करता है। केवल डायग्नोस्टिक बिल्ड में।";
-"row.oledgreydiag.title" = "ग्रे सरफेस लॉग करें";
 "row.plusmode.desc" = "Plus सुविधाएँ अनलॉक करने का तरीका। यदि एक काम न करे, तो दूसरा आज़माएँ।";
 "row.plusmode.direct" = "डायरेक्ट हुक";
 "row.plusmode.title" = "अनलॉक तरीका";
 "row.plusmode.trial" = "ट्रायल";
 "row.reelscinema.desc" = "Reels देखते समय टैब बार छिपा देता है और वीडियो को उस जगह में बड़ा कर देता है।";
 "row.reelscinema.title" = "पूरी स्क्रीन Reels";
+"row.reelshideseekbar.desc" = "Reels की प्रग्रेस बार को स्क्रीन से दूर रखता है, और उस पट्टी को भी जो उसे वापस लाती है।";
+"row.reelshideseekbar.title" = "सीक बार छिपाएँ";
 "row.reelspip.desc" = "Reels पर पिक्चर इन पिक्चर बटन दिखाएँ, ताकि वीडियो तैरती खिड़की में चलता रहे।";
 "row.reelspip.title" = "पिक्चर इन पिक्चर चालू करें";
 "row.reset.title" = "सभी सेटिंग रीसेट करें";

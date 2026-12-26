@@ -4,14 +4,12 @@
 // through -_markEdgeAsSeenInternal:..., which is where the keys are read.
 //
 // Only the keys marked in THIS run count. Facebook persists its store across
-// launches, and a cold start is served from cache, so a persisted store would
-// match nearly every post on the first page: the page would come back almost
-// empty and the reader would watch a spinner until the network answered. What
-// a session marked cannot contain the page that session is about to be shown.
+// launches and a cold start is served from cache, so a persisted store matched
+// nearly every post on the first page and the reader watched a spinner. What a
+// run has marked cannot contain the page it is about to be shown.
 //
 // Return-refresh: -shouldDoNetworkOnlyFetchWithEntrypoint:... decides whether
-// coming back refetches instead of serving cache; decompiling it shows a config
-// gate that already returns NO, which is the path taken here.
+// coming back refetches or serves cache.
 
 #import "FBPlus.h"
 #import "FBPPrefs.h"
@@ -36,15 +34,13 @@ static void FBPRememberSeenKey(NSString *key) {
     os_unfair_lock_unlock(&gSeenLock);
 }
 
-/// The field resolves off the Pando tree, so both spellings are tried by KVC.
+/// The field resolves off the Pando tree, so both spellings are asked for.
 static NSString *FBPDedupKey(id model) {
-    for (NSString *key in @[ @"dedupKey", @"dedup_key" ]) {
-        @try {
-            id value = [model valueForKey:key];
-            if ([value isKindOfClass:NSString.class]) return value;
-        } @catch (__unused NSException *exception) {}
-    }
-    return nil;
+    id value = FBPMemoizedValueForKey(model, @"dedupKey");
+    if ([value isKindOfClass:NSString.class]) return value;
+
+    value = FBPMemoizedValueForKey(model, @"dedup_key");
+    return [value isKindOfClass:NSString.class] ? value : nil;
 }
 
 static BOOL FBPKeyWasSeen(NSString *key) {
@@ -52,6 +48,40 @@ static BOOL FBPKeyWasSeen(NSString *key) {
     BOOL seen = [gSeenMirror containsObject:key];
     os_unfair_lock_unlock(&gSeenLock);
     return seen;
+}
+
+#pragma mark - Was there a feed to come back to
+
+/// Serving what was left needs something to have been left. A run that has not
+/// been backgrounded has nothing, and refusing the fetch there hands the reader
+/// whatever is on disk, which after a cache sweep is nothing at all: the app
+/// then reports that the feed is not available.
+static atomic_bool gFBPAppWasBackgrounded = false;
+
+/// How long away still counts as coming back. Beyond it the reader is opening
+/// the app afresh, and serving a cache that old is what leaves the feed empty.
+static const double kFBPResumeWindowSeconds = 30 * 60;
+
+BOOL FBPAppHasBeenBackgrounded(void) {
+    return atomic_load_explicit(&gFBPAppWasBackgrounded, memory_order_relaxed);
+}
+
+static void FBPWatchForBackgrounding(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // On the main queue: an installer runs from a dyld initializer, where
+        // UIKit must not be touched.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [NSNotificationCenter.defaultCenter
+                addObserverForName:UIApplicationDidEnterBackgroundNotification
+                            object:nil
+                             queue:nil
+                        usingBlock:^(__unused NSNotification *note) {
+                            atomic_store_explicit(&gFBPAppWasBackgrounded, true,
+                                                  memory_order_relaxed);
+                        }];
+        });
+    });
 }
 
 #pragma mark - The feed filter's predicate
@@ -109,8 +139,15 @@ BOOL FBPModelWasSeenBefore(id model) {
 
 - (BOOL)shouldDoNetworkOnlyFetchWithEntrypoint:(id)entrypoint
                  secondsSinceLastAppBackground:(double)seconds {
-    FBPTraceFire("feed.FBFeedHeadLoadDecisionManager.networkOnlyFetch");
-    if (FBPEnabled(FBPKeyNoAutoRefresh)) return NO;
+    // The second argument is the one Facebook's own branches compare against a
+    // threshold, and this hook used to ignore it: the switch then refused the
+    // fetch for the whole run, long after there was any feed left to come back
+    // to. Held to the half hour the switch is actually about.
+    BOOL justBack = FBPAppHasBeenBackgrounded() && seconds > 0 &&
+                    seconds <= kFBPResumeWindowSeconds;
+    FBPTraceEvent("feed.headLoad.networkOnlyFetch", @"seconds=%.0f justBack=%d",
+                  seconds, justBack);
+    if (FBPEnabled(FBPKeyNoAutoRefresh) && justBack) return NO;
     return %orig;
 }
 
@@ -121,6 +158,8 @@ BOOL FBPModelWasSeenBefore(id model) {
 #pragma mark - Init
 
 void FBPInitFeedSeenHooks(void) {
+    FBPWatchForBackgrounding();
+
     Class store = objc_getClass("FBFeedCSRSignalStore");
     if (store && [store instancesRespondToSelector:
                       @selector(_markEdgeAsSeenInternal:minGapType:recordToCSR:feedName:)]) {

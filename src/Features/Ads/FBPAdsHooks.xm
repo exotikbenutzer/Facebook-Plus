@@ -149,28 +149,28 @@ BOOL FBPModelIsBlockedAd(id model) {
 
 #pragma mark - Marketplace ads (React Native / Relay)
 //
-// Marketplace is a React Native surface: Relay fetches its data with GraphQL over
-// React Native's RCTNetworking, and every request carries an "X-FB-Friendly-Name"
-// header (and/or an fb_api_req_friendly_name body param) naming the query.
-// -[RCTNetworking handlerForRequest:] is hooked to do two things while Remove Ads
-// is on:
-//
-//   1. Dedicated ad / sponsored-feed queries (MarketplaceHomeFeedAdsQueryRendererQuery,
-//      MarketplacePDPPersonalizedAdsQuery, MarketplaceContextualSponsoredFeedSurfaceQuery,
-//      …) are handed a handler that fails the request immediately, so their
-//      QueryRenderers render nothing. Organic listings come from other queries.
-//   2. Every other Marketplace query may blend ad / boosted-listing items into its
-//      listing edges, so the real handler is wrapped, the response buffered, and any
-//      item dropped whose __typename is an ad type (…AdStory, …AdsStory, Sponsored…)
-//      or that carries a sponsored/boosted marker field. This is deliberately not
-//      limited to "…Feed…" names: the home-pagination, search and category grids
-//      (MarketplaceSearchAppQuery, MarketplaceCategoryViewRootQuery,
-//      MarketplaceHomePaginationQuery, MarketplacePlainHomeAppQuery) carry blended
-//      ads too and have no "Feed" in their name.
+// Marketplace is a React Native surface: Relay fetches with GraphQL over
+// RCTNetworking, and every request names its query in an "X-FB-Friendly-Name"
+// header or an fb_api_req_friendly_name body param. While Remove Ads is on,
+// -[RCTNetworking handlerForRequest:] does two things with that name:
+// a dedicated ad or sponsored-feed query is handed a handler that fails it at
+// once, so its QueryRenderer renders nothing; every other Marketplace query is
+// wrapped, buffered and stripped of items whose __typename is an ad type or
+// that carry a sponsored/boosted marker, since the home-pagination, search and
+// category grids blend ads in without "Feed" anywhere in their name.
+// Prefetched responses never reach either path: see the prefetch cache below.
 //
 // The core GraphQL-layer logic is adapted from a third-party source; see
 // THIRD_PARTY_NOTICES.md. Restyled here as a toggle-gated port in the tweak's own
 // conventions.
+
+// The suggestion units whose switches are on. One answer, so every door below
+// agrees about what a payload is being filtered for. Declared in the header,
+// which keeps FBPMarketplaceSuggestions.m free of the preferences.
+NSSet<NSString *> *FBPMarketplaceActiveSuggestions(void) {
+    return FBPMarketplaceSuggestionTypes(FBPEnabled(FBPKeyNoGroupSuggestions),
+                                         FBPEnabled(FBPKeyNoSuggestedPages));
+}
 
 // A dedicated ad surface to fail outright. Two families: "…Ads…Query" (Home/Local/
 // PDP/InstantIntent/Themed/Pagination/BoostedListing…) and the pure
@@ -213,7 +213,10 @@ static BOOL FBPMarketplaceIsAdQuery(NSString *name) {
 // so filter them all rather than only the "…Feed…" names. The strip no-ops when a
 // response has no ads, so wrapping a listing/PDP/mutation query is harmless.
 static BOOL FBPMarketplaceShouldFilterQuery(NSString *name) {
-    return [name hasPrefix:@"Marketplace"];
+    // Not a prefix: the binary also carries FBMarketplaceFeedQuery,
+    // FBMarketplacePlainHomeAppQuery and MBQMarketplace… names, which a prefix
+    // test walked straight past.
+    return [name rangeOfString:@"Marketplace"].location != NSNotFound;
 }
 
 // An ad __typename: MarketplaceAdStory, MarketplaceSearchAdStory, …AdsBlended…,
@@ -297,6 +300,29 @@ static NSString *FBPMarketplaceAdTypenameOfItem(id item) {
     return nil;
 }
 
+static NSUInteger FBPMarketplaceStripAds(id obj);
+
+// A value can be a JSON document in a string rather than a parsed branch: the
+// chunked payloads carry one, and a walker that only descends containers goes
+// straight past the ads inside it. Returns the rewritten string, or nil.
+static NSString *FBPMarketplaceStripAdsInJSONString(NSString *text, NSUInteger *removed) {
+    if (text.length < 2) return nil;
+    unichar first = [text characterAtIndex:0];
+    if (first != '{' && first != '[') return nil;
+    NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+    id tree = data ? [NSJSONSerialization JSONObjectWithData:data
+                                                     options:NSJSONReadingMutableContainers
+                                                       error:nil]
+                   : nil;
+    if (!tree) return nil;
+    NSUInteger n = FBPMarketplaceStripAds(tree);
+    if (n == 0) return nil;
+    NSData *out = [NSJSONSerialization dataWithJSONObject:tree options:0 error:nil];
+    if (!out) return nil;
+    *removed += n;
+    return [[NSString alloc] initWithData:out encoding:NSUTF8StringEncoding];
+}
+
 // Recursively removes ad items from any array reached in the parsed response.
 static NSUInteger FBPMarketplaceStripAds(id obj) {
     NSUInteger removed = 0;
@@ -307,12 +333,24 @@ static NSUInteger FBPMarketplaceStripAds(id obj) {
             if (FBPMarketplaceAdTypenameOfItem(item)) {
                 [arr removeObjectAtIndex:i];
                 removed++;
+            } else if ([item isKindOfClass:[NSString class]]) {
+                NSString *rewritten = FBPMarketplaceStripAdsInJSONString(item, &removed);
+                if (rewritten) arr[i] = rewritten;
             } else {
                 removed += FBPMarketplaceStripAds(item);
             }
         }
     } else if ([obj isKindOfClass:[NSMutableDictionary class]]) {
-        for (id value in [obj allValues]) removed += FBPMarketplaceStripAds(value);
+        NSMutableDictionary *dict = obj;
+        for (id key in [dict allKeys]) {
+            id value = dict[key];
+            if ([value isKindOfClass:[NSString class]]) {
+                NSString *rewritten = FBPMarketplaceStripAdsInJSONString(value, &removed);
+                if (rewritten) dict[key] = rewritten;
+            } else {
+                removed += FBPMarketplaceStripAds(value);
+            }
+        }
     }
     return removed;
 }
@@ -354,7 +392,13 @@ static NSData *FBPMarketplaceFilterResponse(NSData *data, NSString *name) {
         cleared += units;
     }
 
-    if (removed + cleared == 0) return data;
+    if (removed + cleared == 0) {
+        // One line per query name, so a surface that still shows something can
+        // be told from one that was never seen here at all.
+        FBPLogOnce(@"marketplace: %@ passed through clean (%lu bytes)", name,
+                   (unsigned long)data.length);
+        return data;
+    }
     if (cleared) FBPTraceFire("marketplace.suggestions.networkCleared");
     FBPLog(@"marketplace: stripped %lu ad item(s) and %lu suggestion(s) from %@",
            (unsigned long)removed, (unsigned long)cleared, name);
@@ -534,6 +578,109 @@ static NSMutableSet *FBPMarketplaceLiveDelegates(void) {
 
 %end // FBPMarketplaceAds
 
+#pragma mark Marketplace — the native prefetch cache
+
+// Blocking the ad queries above left two ads on the grid, and the trace said
+// why: they WERE blocked, nothing was ever stripped, and the ads rendered
+// anyway, so they never came over RCTNetworking. FBRelayChunkedPrefetcherModule
+// (FBSharedFramework) fetches queries natively into _fetchedResponses, and
+// Relay reads them through -provideResponseIfAvailableSync: with no request for
+// a hook to see. That selector decompiles to a lock on +0x88 around a read of
+// +0x48, the ivars FLEX names _queriesAndResponsesLock and _fetchedResponses;
+// with -_emitResponse:response:error: it is the cache's only way out.
+//
+// Every prefetched response is filtered, not only Marketplace's: the key is a
+// hash rather than a query name, and the strip keys on ad __typenames and
+// sponsored markers, so running it everywhere costs a parse and protects more.
+// The cache may hand JS containers, a JSON string or bytes, so each is handled
+// and the class is logged once.
+/// Both jobs in ONE pass over a payload, whatever shape the cache hands over:
+/// a response reaches Relay through three doors and must be parsed at one of
+/// them, not at each. FBPMarketplaceFilterResponse already does both for text
+/// and bytes; only the parsed-container door has to ask for itself.
+static id FBPMarketplaceFilterPayload(id payload, NSString *where) {
+    if ([payload isKindOfClass:[NSData class]]) {
+        return FBPMarketplaceFilterResponse(payload, where);
+    }
+    if ([payload isKindOfClass:[NSString class]]) {
+        NSData *data = [(NSString *)payload dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *filtered = FBPMarketplaceFilterResponse(data, where);
+        if (filtered == data) return payload;
+        return [[NSString alloc] initWithData:filtered encoding:NSUTF8StringEncoding] ?: payload;
+    }
+    if (![payload isKindOfClass:[NSDictionary class]] && ![payload isKindOfClass:[NSArray class]]) {
+        return payload;
+    }
+    // Re-parsed, not deep-copied: the shortest way to mutable containers.
+    if (![NSJSONSerialization isValidJSONObject:payload]) return payload;
+    NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+    id tree = data ? [NSJSONSerialization JSONObjectWithData:data
+                                                     options:NSJSONReadingMutableContainers
+                                                       error:nil]
+                   : nil;
+    if (!tree) return payload;
+    NSUInteger removed = FBPEnabled(FBPKeyNoAds) ? FBPMarketplaceStripAds(tree) : 0;
+    NSUInteger cleared = FBPMarketplaceClearSuggestions(tree, FBPMarketplaceActiveSuggestions());
+    if (removed + cleared == 0) {
+        FBPLogOnce(@"marketplace: %@ held %@ keys, %lu bytes, nothing to drop", where,
+                   [payload isKindOfClass:[NSDictionary class]]
+                       ? [[(NSDictionary *)payload allKeys] componentsJoinedByString:@","]
+                       : @"(array)",
+                   (unsigned long)data.length);
+        return payload;
+    }
+    if (cleared) FBPTraceFire("marketplace.suggestions.prefetchCleared");
+    FBPLog(@"marketplace: stripped %lu ad item(s) and %lu suggestion(s) from %@",
+           (unsigned long)removed, (unsigned long)cleared, where);
+    return tree;
+}
+
+/// Nothing to do: neither switch group wants anything dropped.
+static BOOL FBPMarketplaceFilterWanted(void) {
+    return FBPEnabled(FBPKeyNoAds) || FBPMarketplaceActiveSuggestions().count > 0;
+}
+
+%group FBPMarketplacePrefetch
+
+%hook FBRelayChunkedPrefetcherModule
+
+- (id)provideResponseIfAvailableSync:(id)key {
+    id response = %orig;
+    if (!response || !FBPMarketplaceFilterWanted()) return response;
+    FBPLogOnce(@"marketplace: prefetch cache answers with %@",
+               NSStringFromClass([response class]));
+    return FBPMarketplaceFilterPayload(response, @"the prefetch cache");
+}
+
+- (void)_emitResponse:(id)queryID response:(id)response error:(id)error {
+    if (response && FBPMarketplaceFilterWanted()) {
+        FBPLogOnce(@"marketplace: prefetch emits %@", NSStringFromClass([response class]));
+        response = FBPMarketplaceFilterPayload(response, @"a prefetch emit");
+    }
+    %orig(queryID, response, error);
+}
+
+%end
+
+%end // FBPMarketplacePrefetch
+
+// The third door, and the earliest: a chunk is wrapped in a response object as
+// it is stored, for a reader that comes later. Its own class, so its own group.
+%group FBPMarketplacePrefetchStored
+
+%hook FBRelayPrefetcherNetworkResponse
+
+// error: is an NSError the object keeps, not an out-parameter: the class
+// declares @"NSError" _error beside @"NSString" _jsonString.
+- (instancetype)initWithJsonString:(NSString *)jsonString error:(NSError *)error {
+    if (!jsonString.length || !FBPMarketplaceFilterWanted()) return %orig;
+    return %orig(FBPMarketplaceFilterPayload(jsonString, @"a stored prefetch"), error);
+}
+
+%end
+
+%end // FBPMarketplacePrefetchStored
+
 #pragma mark - Init
 
 void FBPInitAdsHooks(void) {
@@ -567,5 +714,17 @@ void FBPInitAdsHooks(void) {
     Class networking = objc_getClass("RCTNetworking");
     if (networking && [networking instancesRespondToSelector:@selector(handlerForRequest:)]) {
         FBP_ONCE(gMarketplaceAds) { %init(FBPMarketplaceAds); }
+    }
+
+    // In FBSharedFramework, linked at launch; the installer re-runs anyway.
+    Class prefetcher = objc_getClass("FBRelayChunkedPrefetcherModule");
+    if (prefetcher &&
+        [prefetcher instancesRespondToSelector:@selector(provideResponseIfAvailableSync:)]) {
+        FBP_ONCE(gMarketplacePrefetch) { %init(FBPMarketplacePrefetch); }
+    }
+
+    Class stored = objc_getClass("FBRelayPrefetcherNetworkResponse");
+    if (stored && [stored instancesRespondToSelector:@selector(initWithJsonString:error:)]) {
+        FBP_ONCE(gMarketplacePrefetchStored) { %init(FBPMarketplacePrefetchStored); }
     }
 }

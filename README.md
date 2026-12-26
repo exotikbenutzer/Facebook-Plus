@@ -68,8 +68,9 @@
     <tr><td nowrap rowspan="3">🔒 <b>Privacy</b></td><td>Block Telemetry: the ad-focus reports, the background ad prefetch and the screenshot-detection handlers are each held back behind their own gate</td></tr>
     <tr><td>Do Not Send Watch History: the queue of watched Reel and post ids is never flushed to the server. Reels you have seen may come back, which is the price</td></tr>
     <tr><td>Screenshot and screen-record detection cut where iOS hands the fact over: registration for both notifications is refused, so Swift observers are covered with the rest, and <code>-[UIScreen isCaptured]</code> answers no to anything that asks</td></tr>
-    <tr><td nowrap rowspan="9">🎬 <b>Reels</b></td><td>Full Screen Reels: one tap hides the overlay and the tab bar, and the reel fills the strip the bar leaves behind. Three sizes decide a reel and all three are raised together; raising fewer is what every earlier attempt got wrong</td></tr>
+    <tr><td nowrap rowspan="10">🎬 <b>Reels</b></td><td>Full Screen Reels: one tap hides the overlay and the tab bar, and the reel fills the strip the bar leaves behind. Three sizes decide a reel and all three are raised together; raising fewer is what every earlier attempt got wrong</td></tr>
     <tr><td>The same tap takes Facebook's own player chrome with it: the Reels header, the search glass, the overflow button and the seek bar. Play / pause, the five-second skips and the tweak's own download, hide and PiP buttons stay</td></tr>
+    <tr><td>Hide Seek Bar: the progress bar stays off the screen on its own switch, with the eye untouched, and the strips that bring it back on a touch go with it</td></tr>
     <tr><td>Keep the Reels tab where it was left: returning serves the pooled reels instead of refetching. Pull to refresh and reselecting the tab still fetch</td></tr>
     <tr><td>Hide the full-screen "Recommended" card shown between Reels</td></tr>
     <tr><td>Remove the full-page cards wedged between Reels: friend requests, people you may know, Marketplace, games and trending searches</td></tr>
@@ -207,8 +208,10 @@ This project requires [Theos](https://theos.dev) to build. Ensure you have it in
      - fakesigns every injected binary for sideloading;
      - builds `FBPNotifyBridge/src` and adds the resulting dylib to the app's
        `NotificationServiceExtension.appex` (see
-       [below](#-notifications-on-sideloaded-builds));
-       skip it with `NSE_BRIDGE=0 python3 build.py`.
+       [below](#-notifications-on-sideloaded-builds)), and `FBPShareBridge/src`
+       into `ShareExtension.appex`, without which the share sheet closes itself
+       when Facebook is picked in it;
+       skip both with `NSE_BRIDGE=0 python3 build.py`.
 
 
 <details>

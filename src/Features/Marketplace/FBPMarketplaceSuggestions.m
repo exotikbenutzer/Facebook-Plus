@@ -51,30 +51,3 @@ NSUInteger FBPMarketplaceClearSuggestions(id json, NSSet<NSString *> *types) {
     }
     return cleared;
 }
-
-NSString *FBPMarketplaceFilterSuggestions(NSString *text, NSSet<NSString *> *types) {
-    if (text.length == 0 || !FBPMarketplaceMentionsSuggestion(text, types)) return text;
-
-    // JSON escapes line breaks inside strings, so splitting on them is safe and
-    // a trailing \r is only whitespace to the parser.
-    NSMutableArray<NSString *> *documents = [[text componentsSeparatedByString:@"\n"] mutableCopy];
-    NSUInteger cleared = 0;
-    for (NSUInteger i = 0; i < documents.count; i++) {
-        NSString *document = documents[i];
-        if (!FBPMarketplaceMentionsSuggestion(document, types)) continue;
-
-        id json = [NSJSONSerialization
-            JSONObjectWithData:[document dataUsingEncoding:NSUTF8StringEncoding]
-                       options:NSJSONReadingMutableContainers
-                         error:NULL];
-        NSUInteger units = json ? FBPMarketplaceClearSuggestions(json, types) : 0;
-        if (units == 0) continue;
-
-        NSData *data = [NSJSONSerialization dataWithJSONObject:json options:0 error:NULL];
-        if (!data) continue;
-        NSString *rebuilt = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-        documents[i] = [document hasSuffix:@"\r"] ? [rebuilt stringByAppendingString:@"\r"] : rebuilt;
-        cleared += units;
-    }
-    return cleared ? [documents componentsJoinedByString:@"\n"] : text;
-}

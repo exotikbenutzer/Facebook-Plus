@@ -18,7 +18,7 @@
 extern BOOL FBPModelWasSeenBefore(id model);
 
 /// Defined in FBPAIPostHooks.xm: the whole unit goes, not the badge on it.
-extern BOOL FBPModelIsAIGenerated(id model);
+extern BOOL FBPModelIsAIGenerated(id model, NSString *className);
 
 /// Feed category token -> the preference that suppresses it. Built once:
 /// -initWithFBPandoTree: is on the hot path for every item in the feed.
@@ -59,10 +59,9 @@ static NSSet<NSString *> *FBPThreadsUnits(void) {
     return units;
 }
 
-/// Field keys that might carry the unit's type. The concrete model classes
-/// declare no ObjC methods at all (fields resolve off the Pando tree), so the
-/// accessor name cannot be read out of the binary; KVC resolves either shape,
-/// so both spellings are tried.
+/// Field keys that might carry the unit's type. The model classes declare no
+/// ObjC methods at all, so the accessor cannot be read out of the binary and
+/// both spellings are tried.
 static NSArray<NSString *> *FBPUnitTypeKeys(void) {
     static NSArray *keys;
     static dispatch_once_t onceToken;
@@ -205,35 +204,25 @@ static BOOL FBPClassIsFeedEdge(NSString *className) {
 }
 
 /// recommendation_context.is_in_feed_recommendation_story, the flag Facebook's
-/// own hide-suggested-posts filter drops edges on. Pando resolves both fields
-/// dynamically, so they go through KVC. The spelling is unconfirmed, so both
-/// are asked and the trace says which one carried.
+/// own hide-suggested-posts filter drops edges on. The spelling is unconfirmed,
+/// so both are asked and the trace says which one carried.
 static BOOL FBPStoryIsRecommended(id story) {
     if (!story) return NO;
 
-    id context = nil;
-    @try {
-        context = [story valueForKey:@"recommendationContext"];
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
+    id context = FBPMemoizedValueForKey(story, @"recommendationContext");
     if (!context) return NO;
 
-    @try {
-        id flag = [context valueForKey:@"isInFeedRecommendationStory"];
-        if ([flag respondsToSelector:@selector(boolValue)]) {
-            FBPTraceFire("feed.recommendation.bareKeyAnswered");
-            return [flag boolValue];
-        }
-    } @catch (__unused NSException *exception) {}
+    id flag = FBPMemoizedValueForKey(context, @"isInFeedRecommendationStory");
+    if ([flag respondsToSelector:@selector(boolValue)]) {
+        FBPTraceFire("feed.recommendation.bareKeyAnswered");
+        return [flag boolValue];
+    }
 
-    @try {
-        id flag = [context valueForKey:@"isInFeedRecommendationStoryValue"];
-        if ([flag respondsToSelector:@selector(boolValue)]) {
-            FBPTraceFire("feed.recommendation.valueKeyAnswered");
-            return [flag boolValue];
-        }
-    } @catch (__unused NSException *exception) {}
+    flag = FBPMemoizedValueForKey(context, @"isInFeedRecommendationStoryValue");
+    if ([flag respondsToSelector:@selector(boolValue)]) {
+        FBPTraceFire("feed.recommendation.valueKeyAnswered");
+        return [flag boolValue];
+    }
 
     return NO;
 }
@@ -265,18 +254,11 @@ static void FBPRefreshFeedFilterFlags(void) {
 }
 
 static void FBPRefreshFeedUnitLogging(void) {
-    // Diagnostic builds only, and off even there unless it is asked for: the
-    // probe reads fourteen keys off every object the Pando tree materialises,
-    // most of them absent, so most reads raise and catch, and it forces fields
-    // Facebook would never have resolved. A first feed page is thousands of
-    // them, on the thread the model graph is built on. Read once here and
-    // mirrored into the atomic, never per model.
-#if FBP_DIAG
+    // Diagnostic builds only, and off even there unless asked for: the probe
+    // reads fourteen keys off every object the graph materialises and forces
+    // fields Facebook would never have resolved. Read once, mirrored here.
     atomic_store_explicit(&gFBPLogFeedUnits, FBPEnabled(FBPKeyLogFeedUnits),
                           memory_order_relaxed);
-#else
-    atomic_store_explicit(&gFBPLogFeedUnits, false, memory_order_relaxed);
-#endif
 }
 
 /// `category` is what FBPCategoryMap() matches; the rest are neighbouring
@@ -336,13 +318,13 @@ static NSString *FBPDiagnosticDescription(id model, NSString *key) {
             } @catch (__unused NSException *exception) {}
         }
     }
-    @try {
-        id value = [model valueForKey:key];
-        if (value) {
-            return [NSString stringWithFormat:@"kvc %@ <%@>",
-                    value, NSStringFromClass([value class])];
-        }
-    } @catch (__unused NSException *exception) {}
+    // Fourteen keys, almost none of which a given class answers, on every object
+    // the tree materialises: asking straight out raises fourteen times an object.
+    id value = FBPMemoizedValueForKey(model, key);
+    if (value) {
+        return [NSString stringWithFormat:@"kvc %@ <%@>",
+                value, NSStringFromClass([value class])];
+    }
     return nil;
 }
 
@@ -387,6 +369,9 @@ static BOOL FBPShouldFilterModel(id model) {
     // Ad rules live beside the other ad hooks, so this stays the only hook.
     if (FBPModelIsBlockedAd(model)) return YES;
 
+    // Read once: eight of the tests below key on it.
+    NSString *className = NSStringFromClass([model class]);
+
     if ([model respondsToSelector:@selector(category)]) {
         NSString *category = [model category];
         if ([category isKindOfClass:NSString.class]) {
@@ -408,35 +393,30 @@ static BOOL FBPShouldFilterModel(id model) {
     // token, so they match by name; the generated model does not override
     // -initWithFBPandoTree:, so it still reaches this base hook.
     if (FBPFeedFilterOn(FBPFeedFilterGroupSuggestions)) {
-        NSString *className = NSStringFromClass([model class]);
         if ([className containsString:@"GroupsYouShouldJoin"]) return YES;
     }
 
     // The full-page cards wedged between reels: friend requests, people you may
-    // know, marketplace, games, trending searches. Every kind arrives as this one
-    // generated class and the field naming the kind is readable only from
-    // Facebook's own C++ render path, so the unit goes as a whole.
+    // know, marketplace, games, trending searches. Every kind arrives as this
+    // one class, and only Facebook's C++ names the kind, so the unit goes whole.
     if (FBPFeedFilterOn(FBPFeedFilterReelsCards)) {
-        NSString *className = NSStringFromClass([model class]);
         if ([className containsString:@"ShortsMidCardFeedUnit"]) return YES;
     }
 
     // "Suggested Pages for you", likewise by class name: the plain, Paginated
     // and Creative variants all share the "PagesYouMayLike" infix.
     if (FBPFeedFilterOn(FBPFeedFilterSuggestedPages)) {
-        NSString *className = NSStringFromClass([model class]);
         if ([className containsString:@"PagesYouMayLike"]) return YES;
     }
 
     // It carries no category token at all, so the bucket map never sees it.
     if (FBPFeedFilterOn(FBPFeedFilterPYMK)) {
-        if (FBPClassIsPYMKUnit(NSStringFromClass([model class]))) return YES;
+        if (FBPClassIsPYMKUnit(className)) return YES;
     }
 
     // Survey units. These two infixes, not a bare "Survey", which also catches
     // a host post's action-link and payload objects. Inline: FBPFeedSurveyHooks.
     if (FBPFeedFilterOn(FBPFeedFilterSurveys)) {
-        NSString *className = NSStringFromClass([model class]);
         if ([className containsString:@"PositionalFeedSurvey"] ||
             [className containsString:@"SurveyFeedUnit"]) {
             return YES;
@@ -446,7 +426,6 @@ static BOOL FBPShouldFilterModel(id model) {
     // A single story inline in the feed, distinct from the horizontal tray. It
     // arrives under an ORGANIC edge, so it is matched by class name.
     if (FBPFeedFilterOn(FBPFeedFilterStories)) {
-        NSString *className = NSStringFromClass([model class]);
         if ([className containsString:@"SingleBucketInlineViewer"] ||
             [className containsString:@"StoriesSingleBucketFeedUnit"]) {
             return YES;
@@ -462,34 +441,30 @@ static BOOL FBPShouldFilterModel(id model) {
     // "Suggested for you". The class name is tested first because a KVC probe
     // on every object the Pando tree materialises is scroll jank.
     if (FBPFeedFilterOn(FBPFeedFilterRecommendations) &&
-        FBPClassIsFeedEdge(NSStringFromClass([model class])) &&
+        FBPClassIsFeedEdge(className) &&
         FBPEdgeIsRecommended(model)) {
         FBPTraceFire("feed.recommendationContext.suggestedDropped");
         return YES;
     }
 
     // The story-tray PYMK bucket, distinct from the feed-level one. Its type is
-    // a Pando field, not an ObjC getter, so it must be read by KVC:
-    // respondsToSelector:@selector(storyBucketType) is always NO here.
-    // FBMemPymkStoryData is the leaf of such a bucket and is never dropped,
-    // since removing a leaf risks a parent dereference.
+    // a Pando field, so KVC: respondsToSelector: is always NO here. The leaf
+    // FBMemPymkStoryData is left alone, since dropping one risks a parent deref.
     if (FBPFeedFilterOn(FBPFeedFilterStoryPYMK) &&
-        ![NSStringFromClass([model class]) containsString:@"PymkStoryData"]) {
-        @try {
-            id raw = [model valueForKey:@"storyBucketType"];
-            NSString *bucket = [raw isKindOfClass:NSString.class] ? raw : nil;
-            if (bucket && ([bucket isEqualToString:@"PYMK_STORY"] ||
-                           [bucket hasPrefix:@"PYMK_STORY_TRAY"])) {
-                FBPTraceFire("feed.storyBucket.suggestionDropped");
-                return YES;
-            }
-        } @catch (__unused NSException *e) {
-            // No storyBucketType field, so not a tray bucket.
+        ![className containsString:@"PymkStoryData"]) {
+        id raw = FBPMemoizedValueForKey(model, @"storyBucketType");
+        NSString *bucket = [raw isKindOfClass:NSString.class] ? raw : nil;
+        if (bucket && ([bucket isEqualToString:@"PYMK_STORY"] ||
+                       [bucket hasPrefix:@"PYMK_STORY_TRAY"])) {
+            FBPTraceFire("feed.storyBucket.suggestionDropped");
+            return YES;
         }
     }
 
-    if (FBPModelIsAIGenerated(model)) return YES;
-    if (FBPModelWasSeenBefore(model)) return YES;
+    if (FBPModelIsAIGenerated(model, className)) return YES;
+    // Only an edge carries a dedup key, and an edge is what the filter drops.
+    // Without this the lookup runs for every leaf the graph materialises.
+    if ([className hasSuffix:@"Edge"] && FBPModelWasSeenBefore(model)) return YES;
 
     return NO;
 }

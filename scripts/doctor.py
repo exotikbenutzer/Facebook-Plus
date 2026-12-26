@@ -287,9 +287,7 @@ class Toolchain:
         bridge_defines = ["-DFBP_NOTIFY_BRIDGE=1"]
         all_configs = [
             ("tweak", tweak_files, defines),
-            ("tweak+diag", tweak_files, defines + ["-DFBP_DIAG=1"]),
             ("bridge", bridge_files, bridge_defines),
-            ("bridge+diag", bridge_files, bridge_defines + ["-DFBP_DIAG=1"]),
         ]
         if not which:
             return [c for c in all_configs if c[1]]
@@ -721,12 +719,28 @@ class LintCheck(Check):
     RESOLVERS_HINT = ("class_getInstanceMethod", "class_getClassMethod",
                       "instancesRespondToSelector:")
     # The same hazard with the class named outright rather than looked up:
-    # [UIScreen instancesRespondToSelector:...] or UIView.class. The check
-    # above keys on the quoted name and so cannot see this one.
+    # [UIScreen instancesRespondToSelector:...], UIView.class, or any dot-syntax
+    # class property — UIScreen.mainScreen sends a message exactly as the
+    # bracket form does, and reading it as punctuation cost a launch watchdog.
     PREMAIN_SEND = re.compile(
-        r"\[\s*(?:%s)\s+\w|\b(?:%s)\s*\.\s*class\b"
+        r"\[\s*(?:%s)\s+\w|\b(?:%s)\s*\.\s*[A-Za-z_]\w*"
         % ("|".join(PREMAIN_HINT), "|".join(PREMAIN_HINT)))
     UNGUARDED = re.compile(r"\b(FBPLog|FBPTraceLine|FBPTraceEmit|FBPDiag|FBPDiagFail)\s*\(")
+
+    BLOCK_LITERAL = re.compile(r"\^\s*(?:\([^)]*\)\s*)?\{")
+
+    @classmethod
+    def _block_literal_ranges(cls, body: str):
+        """Half-open ranges of every ^{ … } literal in body, outermost only."""
+        ranges, at = [], 0
+        while True:
+            m = cls.BLOCK_LITERAL.search(body, at)
+            if not m:
+                return ranges
+            open_brace = body.index("{", m.start())
+            end = cls._block_end(body, open_brace)
+            ranges.append((m.start(), end))
+            at = end
 
     @staticmethod
     def _block_end(text: str, open_brace: int) -> int:
@@ -808,7 +822,13 @@ class LintCheck(Check):
             for m in self.INSTALLER.finditer(text):
                 start = text.index("{", m.end() - 1)
                 body = text[start:self._block_end(text, start)]
+                blocks = self._block_literal_ranges(body)
                 for send in self.PREMAIN_SEND.finditer(body):
+                    # A block literal in an installer is an observer or a
+                    # dispatch, and it runs after launch, so what it sends is
+                    # ordinary. Only what the installer itself runs is a hazard.
+                    if any(a <= send.start() < b for a, b in blocks):
+                        continue
                     at = start + send.start()
                     findings.append(Finding(
                         self.name,
@@ -816,6 +836,19 @@ class LintCheck(Check):
                         "runs its +initialize, and +[UIScreen initialize] "
                         "cannot finish before main, so the launch hangs until "
                         "the watchdog. Ask objc_getClass and the method lists",
+                        path=ctx.repo.rel(path),
+                        line=text.count("\n", 0, at) + 1,
+                        detail=text[at:text.find("\n", at)].strip()[:110]))
+
+                for look in re.finditer(r"\bNSClassFromString\s*\(", body):
+                    at = start + look.start()
+                    findings.append(Finding(
+                        self.name,
+                        f"{m.group(1)} asks NSClassFromString: a name the ObjC "
+                        "table does not hold falls through to the Swift "
+                        "runtime, which scans every loaded image, and this runs "
+                        "from dyld's load notification once per image. Use "
+                        "objc_getClass, with the mangled name for a Swift class",
                         path=ctx.repo.rel(path),
                         line=text.count("\n", 0, at) + 1,
                         detail=text[at:text.find("\n", at)].strip()[:110]))

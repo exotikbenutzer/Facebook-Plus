@@ -84,6 +84,7 @@ extern NSString *const FBPKeyDownloadQualityPicker;
 // Reels
 extern NSString *const FBPKeyReelsHideOverlay;  // Strip the Reels overlay (always on; no toggle)
 extern NSString *const FBPKeyReelsPiPEnabled;   // Show the Reels picture-in-picture button
+extern NSString *const FBPKeyReelsHideSeekBar;  // Keep the Reels seek bar off the screen
 extern NSString *const FBPKeyReelsCinema;       // Full-screen Reels: hide the tab bar and fill the gap
 
 // Stories
@@ -114,7 +115,6 @@ extern NSString *const FBPKeyLinksInSafari;     // Open external links in the de
 
 // Diagnostics
 extern NSString *const FBPKeyLogsKeep;          // keep the diagnostic log across launches
-extern NSString *const FBPKeyOLEDGreyDiag;      // log OLED surfaces left grey (FBP_DIAG only)
 // Sideload compatibility
 /// Pins keychain calls to the probed access group. SecRebinds.xm cannot see
 /// this header and reads the raw @c "keychainRebind" key: keep the two in step.
@@ -196,6 +196,15 @@ extern NSString *const FBPAXNavSettingsButton;  // nav-settings-button
 extern "C" BOOL FBPClassDefinesSelector(Class _Nullable cls, SEL sel);
 #else
 extern BOOL FBPClassDefinesSelector(Class _Nullable cls, SEL sel);
+#endif
+
+#pragma mark - Memoized KVC
+
+/// -valueForKey:, with a miss remembered per class. See FBPlus.m.
+#ifdef __cplusplus
+extern "C" id _Nullable FBPMemoizedValueForKey(id object, NSString *key);
+#else
+extern id _Nullable FBPMemoizedValueForKey(id object, NSString *key);
 #endif
 
 #pragma mark - View tags

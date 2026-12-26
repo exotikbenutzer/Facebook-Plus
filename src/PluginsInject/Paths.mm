@@ -54,6 +54,19 @@ BOOL fbpIsAppExtensionProcess(void) {
 	return isExtension;
 }
 
+// Which extension this is, by the point it was built against. A shim is
+// written for ONE of them, and a signing tool that offers to inject "into
+// extensions" puts the dylib in every appex an app has: the share sheet, the
+// widgets, the broadcast uploader. Each then runs a shim meant for another,
+// which at best wastes its launch and at worst ends it.
+BOOL fbpIsExtensionPoint(NSString *identifier) {
+	NSDictionary *extension = NSBundle.mainBundle.infoDictionary[@"NSExtension"];
+	if (![extension isKindOfClass:NSDictionary.class]) {
+		return NO;
+	}
+	return [extension[@"NSExtensionPointIdentifier"] isEqual:identifier];
+}
+
 // Gives a stand-in App-Group container the directories a real one is born
 // with; creating the container and nothing inside it is not enough.
 // Library/Preferences: NSUserDefaults writes a suite beneath it and does not
@@ -85,6 +98,36 @@ BOOL prepareDefaultsContainer(NSURL *container) {
 	NSURL *preferences = [[container URLByAppendingPathComponent:@"Library" isDirectory:YES]
 	    URLByAppendingPathComponent:@"Preferences" isDirectory:YES];
 	return createDirectoryIfNotExists(preferences.path);
+}
+
+// Fallback for when the keychain cannot answer, above all a locked device: iOS
+// files an item with no explicit group under the FIRST keychain-access-groups
+// entry, so the entitlement gives the same answer. Then application-identifier.
+NSString *fbpAccessGroupFromEntitlements(void) {
+	LSBundleProxy *bundleProxy = [objc_getClass("LSBundleProxy") bundleProxyForCurrentProcess];
+	NSDictionary *entitlements = bundleProxy.entitlements;
+	if (![entitlements isKindOfClass:NSDictionary.class]) {
+		return nil;
+	}
+
+	id groups = entitlements[@"keychain-access-groups"];
+	if ([groups isKindOfClass:NSArray.class]) {
+		for (id group in (NSArray *)groups) {
+			if (![group isKindOfClass:NSString.class] || ((NSString *)group).length == 0) {
+				continue;
+			}
+			if ([(NSString *)group hasPrefix:@"com.apple."]) {
+				continue;
+			}
+			return (NSString *)group;
+		}
+	}
+
+	id identifier = entitlements[@"application-identifier"];
+	if ([identifier isKindOfClass:NSString.class] && ((NSString *)identifier).length > 0) {
+		return (NSString *)identifier;
+	}
+	return nil;
 }
 
 // Resolved on demand and CACHED ONLY ON SUCCESS. A dispatch_once would cache a

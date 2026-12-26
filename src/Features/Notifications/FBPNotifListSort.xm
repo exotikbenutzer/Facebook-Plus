@@ -225,7 +225,6 @@ static NSArray *fbpSortRows(NSArray *rows) {
 	return changed ? out : nil;
 }
 
-#if FBP_DIAG
 // Stand-ins for a shape Facebook has not shipped: a row that keeps its
 // notification under another name and dates it with a Unix number, and a piece
 // of the page's furniture. If the look-around can date the first and still
@@ -254,7 +253,6 @@ static void fbpSortSelfCheck(void) {
 	FBPDiag(@"notify", @"list sort self-check: renamed shape %@, furniture %@",
 	        dated ? @"dated" : @"MISSED", moved ? @"MOVED" : @"left alone");
 }
-#endif
 
 %group FBPNotifSort
 
@@ -323,9 +321,7 @@ static void fbpInstallSort(void) {
 	installed = YES;
 	%init(FBPNotifSort);
 
-#if FBP_DIAG
 	fbpSortSelfCheck();
-#endif
 	FBPDiag(@"notify", @"list sort installed");
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)),
 	               dispatch_get_main_queue(), ^{

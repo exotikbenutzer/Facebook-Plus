@@ -47,8 +47,7 @@ static void FBPRefreshPlus(void) {
 #pragma mark - Story super-reaction (diamond / heart) access gate
 
 // The story diamond / heart reaction has its own server-backed entitlement
-// object rather than the benefit checker, which is why forcing the checker
-// alone never revealed it. Plain ObjC, hooked by name.
+// object, not the benefit checker, so forcing the checker never revealed it.
 %group FBPSuperReaction
 
 %hook FBSnacksSuperReactionFeatureAccessController
@@ -146,10 +145,8 @@ void FBPInitPlusHooks(void) {
                      queue:NSOperationQueue.mainQueue
                 usingBlock:^(NSNotification *note) { FBPRefreshPlus(); }];
 
-    // Mangled Swift name, then the demangled form, then a plain ObjC class.
     Class checker =
-        NSClassFromString(@"_TtC26FBSubsBenefitStatusChecker26FBSubsBenefitStatusChecker")
-        ?: NSClassFromString(@"FBSubsBenefitStatusChecker.FBSubsBenefitStatusChecker")
+        objc_getClass("_TtC26FBSubsBenefitStatusChecker26FBSubsBenefitStatusChecker")
         ?: objc_getClass("FBSubsBenefitStatusChecker");
 
     // Guard on -isBenefitActive:, not -isBenefitActiveWithBenefitType:: the
@@ -192,8 +189,7 @@ void FBPInitPlusHooks(void) {
     }
 
     Class storyExtend =
-        NSClassFromString(@"_TtC19FBStoryExtendHelper19FBStoryExtendHelper")
-        ?: NSClassFromString(@"FBStoryExtendHelper.FBStoryExtendHelper")
+        objc_getClass("_TtC19FBStoryExtendHelper19FBStoryExtendHelper")
         ?: objc_getClass("FBStoryExtendHelper");
     if (storyExtend &&
         [storyExtend respondsToSelector:@selector(isBenefitActiveWithSession:)]) {

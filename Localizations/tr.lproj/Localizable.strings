@@ -322,14 +322,14 @@
 "row.oled.title" = "OLED Karanlık Mod";
 "row.oleddividers.desc" = "OLED modunda gönderiler arasındaki ince çizgileri korur. Tamamen siyah bir akış için kapatın.";
 "row.oleddividers.title" = "Gönderi ayırıcılarını göster";
-"row.oledgreydiag.desc" = "OLED'in gri bıraktığı büyük yüzeyleri hata bildirimleri için günlüğe alır. Yalnızca tanılama derlemelerinde.";
-"row.oledgreydiag.title" = "Gri Yüzeyleri Günlüğe Al";
 "row.plusmode.desc" = "Plus özelliklerinin açılma yöntemi. Biri çalışmazsa diğerini deneyin.";
 "row.plusmode.direct" = "Doğrudan hook";
 "row.plusmode.title" = "Kilit Açma Yöntemi";
 "row.plusmode.trial" = "Deneme";
 "row.reelscinema.desc" = "Reels izlerken sekme çubuğunu gizler ve videoyu boşalan alana doğru büyütür.";
 "row.reelscinema.title" = "Tam Ekran Reels";
+"row.reelshideseekbar.desc" = "Reels ilerleme çubuğunu ekranın dışında tutar, onu geri getiren şeritle birlikte.";
+"row.reelshideseekbar.title" = "İlerleme çubuğunu gizle";
 "row.reelspip.desc" = "Reels'te Pencere İçinde Pencere düğmesi gösterir, böylece video yüzen bir pencerede oynamaya devam eder.";
 "row.reelspip.title" = "Pencere İçinde Pencereyi Aç";
 "row.reset.title" = "Tüm Ayarları Sıfırla";

@@ -322,14 +322,14 @@
 "row.oled.title" = "OLED 다크 모드";
 "row.oleddividers.desc" = "OLED 모드에서 게시물 사이의 옅은 선을 유지합니다. 끄면 피드가 완전히 검게 됩니다.";
 "row.oleddividers.title" = "게시물 구분선 표시";
-"row.oledgreydiag.desc" = "OLED가 회색으로 남긴 큰 영역을 버그 신고용으로 기록합니다. 진단 빌드에서만 작동합니다.";
-"row.oledgreydiag.title" = "회색 영역 기록";
 "row.plusmode.desc" = "Plus 기능 잠금 해제 방식입니다. 하나가 작동하지 않으면 다른 방식을 시도해 보세요.";
 "row.plusmode.direct" = "직접 후크";
 "row.plusmode.title" = "잠금 해제 방식";
 "row.plusmode.trial" = "체험판";
 "row.reelscinema.desc" = "릴스를 보는 동안 탭 막대를 숨기고 그 공간만큼 동영상을 키웁니다.";
 "row.reelscinema.title" = "릴스 전체 화면";
+"row.reelshideseekbar.desc" = "릴스의 재생 진행 바를 화면에서 치우고, 그것을 다시 불러오는 띄도 함께 숨깁니다.";
+"row.reelshideseekbar.title" = "탐색 바 숨기기";
 "row.reelspip.desc" = "릴스에 화면 속 화면 버튼을 표시해 동영상이 떠 있는 창에서 계속 재생되게 합니다.";
 "row.reelspip.title" = "화면 속 화면 켜기";
 "row.reset.title" = "모든 설정 초기화";

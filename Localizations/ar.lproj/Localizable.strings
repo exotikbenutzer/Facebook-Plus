@@ -322,14 +322,14 @@
 "row.oled.title" = "الوضع الداكن OLED";
 "row.oleddividers.desc" = "يُبقي الخطوط الخفيفة بين المنشورات في وضع OLED. أوقِفها للحصول على خلاصة سوداء بالكامل.";
 "row.oleddividers.title" = "إظهار فواصل المنشورات";
-"row.oledgreydiag.desc" = "يسجّل الأسطح الكبيرة التي تركها OLED رمادية، لتقارير الأخطاء. في نسخ التشخيص فقط.";
-"row.oledgreydiag.title" = "تسجيل الأسطح الرمادية";
 "row.plusmode.desc" = "طريقة فتح ميزات Plus. إذا لم تنجح إحداها، جرب الأخرى.";
 "row.plusmode.direct" = "ربط مباشر";
 "row.plusmode.title" = "طريقة الفتح";
 "row.plusmode.trial" = "تجريبي";
 "row.reelscinema.desc" = "يخفي شريط التبويبات أثناء مشاهدة Reels ويكبّر المقطع ليملأ المساحة التي يتركها.";
 "row.reelscinema.title" = "Reels بملء الشاشة";
+"row.reelshideseekbar.desc" = "يبقي شريط تقدم Reels خارج الشاشة، مع الشريط الذي يعيده.";
+"row.reelshideseekbar.title" = "إخفاء شريط التقدم";
 "row.reelspip.desc" = "يعرض زر صورة داخل صورة على Reels، كي يستمر المقطع في نافذة عائمة.";
 "row.reelspip.title" = "فعّل صورة داخل صورة";
 "row.reset.title" = "إعادة تعيين كل الإعدادات";

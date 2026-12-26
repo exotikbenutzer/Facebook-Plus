@@ -19,11 +19,7 @@
 /// A constant, not a #if around the hooks: Logos lays its preamble down at the
 /// first %hook it sees, so fencing that leaves every later group without it.
 /// The groups compile either way and the install branch is dropped.
-#if FBP_DIAG
 static const BOOL kFBPLanguagePackDiagnostics = YES;
-#else
-static const BOOL kFBPLanguagePackDiagnostics = NO;
-#endif
 
 #pragma mark - The loader
 
