@@ -168,6 +168,27 @@ void FBPReelsChromeSyncNow(UIViewController *player) {
 
 %end // FBPReelsScrubberConfig
 
+// The bar itself refuses to come back. Hiding it once is not enough: Facebook
+// drives this view's hidden flag as the reel plays, so a pass of ours sets it
+// and the next show undoes it. The take-back zone beside it stays hidden,
+// which is how the live view told them apart.
+
+%group FBPReelsSeekBarView
+
+%hook FBPPersistentScrubberView
+
+- (void)setHidden:(BOOL)hidden {
+    if (!hidden && FBPEnabled(FBPKeyReelsHideSeekBar)) {
+        FBPTraceFire("reels.seekBar.showRefused");
+        hidden = YES;
+    }
+    %orig(hidden);
+}
+
+%end
+
+%end // FBPReelsSeekBarView
+
 #pragma mark - Keeping it in step
 
 %group FBPReelsChrome
@@ -201,6 +222,18 @@ void FBPReelsChromeSyncNow(UIViewController *player) {
 #pragma mark - Init
 
 void FBPInitReelsChromeHooks(void) {
+    // Swift, so it answers to its mangled name.
+    Class scrubberView =
+        objc_getClass("_TtC31FBShortsSwiftPersistentScrubber35FBShortsSwiftPersistentScrubberView");
+    if (scrubberView) {
+        FBP_ONCE(gReelsSeekBarView) {
+            %init(FBPReelsSeekBarView, FBPPersistentScrubberView = scrubberView);
+        }
+    } else {
+        FBPLogOnce(@"FBShortsSwiftPersistentScrubberView not found — the seek "
+                   @"bar is hidden after layout instead");
+    }
+
     // Three BOOLs by value: the encoding is compared whole, so a build that
     // changes the shape loses this and keeps the hiding below.
     Class chromeConfig = objc_getClass("FBShortsHostedItemChromeConfig");
