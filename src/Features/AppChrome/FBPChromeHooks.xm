@@ -321,6 +321,11 @@ static CFAbsoluteTime gFBPWordmarkSearchedAt = 0;
 /// which is what keeps it whole on a narrow screen.
 static const NSInteger kFBPWordmarkTag = 0x7FB9;
 
+static UIFont *FBPWordmarkFont(CGFloat size) {
+    return [UIFont fontWithName:@"OptimisticVFApp-Regular-Lite_Bold-95" size:size]
+           ?: [UIFont systemFontOfSize:size weight:UIFontWeightBold];
+}
+
 static void FBPApplyWordmarkPlus(UIView *logo) {
     UIView *host = logo.superview;
     CGRect box = logo.bounds;
@@ -333,7 +338,10 @@ static void FBPApplyWordmarkPlus(UIView *logo) {
         mark = [UILabel new];
         mark.tag = kFBPWordmarkTag;
         mark.text = @"facebook plus";
-        mark.userInteractionEnabled = NO;
+        // The label reaches past its host, which is sized to Facebook's own
+        // image, so the long press is given to it as well or the word it added
+        // is the one part of the wordmark that does not answer.
+        mark.userInteractionEnabled = YES;
         mark.adjustsFontSizeToFitWidth = YES;
         mark.minimumScaleFactor = 0.6;
         mark.isAccessibilityElement = YES;
@@ -342,14 +350,17 @@ static void FBPApplyWordmarkPlus(UIView *logo) {
                      NSStringFromClass(host.class), NSStringFromCGRect(box));
     }
     if (mark.superview != host) [host addSubview:mark];
+    FBPAttachSettingsGesture(mark);
     logo.alpha = 0;
 
     CGFloat high = MAX(24, box.size.height);
-    CGFloat size = MIN(28, high * 0.96);
-    if (fabs(mark.font.pointSize - size) > 0.5) {
-        mark.font = [UIFont fontWithName:@"OptimisticVFApp-Regular-Lite_Bold-95" size:size]
-                    ?: [UIFont systemFontOfSize:size weight:UIFontWeightBold];
-    }
+    // Fitted, not guessed: the size at which "facebook" alone comes out exactly
+    // as wide as the image it covers, so the words keep the size they had.
+    CGFloat size = high * 0.8;
+    CGFloat drawn = [@"facebook" sizeWithAttributes:
+                        @{ NSFontAttributeName: FBPWordmarkFont(size) }].width;
+    if (drawn > 0) size = size * box.size.width / drawn;
+    if (fabs(mark.font.pointSize - size) > 0.5) mark.font = FBPWordmarkFont(size);
     mark.textColor = logo.tintColor;
 
     // As wide as the bar leaves before its first button, never wider than the
@@ -369,12 +380,25 @@ static void FBPApplyWordmarkPlus(UIView *logo) {
     }
 }
 
+/// Everything the wordmark needs, from whichever path found it: the long press
+/// that opens settings belongs to its wrapper, the words to the view itself.
+/// Both are idempotent, so a caller never has to ask whether it is the first.
+static void FBPAdoptWordmark(UIView *logo) {
+    if (!logo) return;
+    UIView *target = logo.superview ?: logo;
+    target.userInteractionEnabled = YES;
+    FBPAttachSettingsGesture(target);
+    gFBPWordmarkTarget = target;
+    gFBPWordmarkLogo = logo;
+    FBPApplyWordmarkPlus(logo);
+}
+
 static void FBPAttachWordmarkGesture(UIView *bar) {
     // Gated on the LOGO, not on the gesture's target: the wrapper outlives the
     // image view it holds, so watching the wrapper meant never looking again.
     UIView *known = gFBPWordmarkLogo;
     if (known && known.window) {
-        FBPApplyWordmarkPlus(known);
+        FBPAdoptWordmark(known);
         return;
     }
 
@@ -404,12 +428,8 @@ static void FBPAttachWordmarkGesture(UIView *bar) {
 
     // The image view is non-interactive; its wrapper carries touches and is sized
     // to the wordmark. Fall back to the image view itself if it has no superview.
-    UIView *target = logo.superview ?: logo;
-    target.userInteractionEnabled = YES;
-    FBPAttachSettingsGesture(target);
-    FBPApplyWordmarkPlus(logo);
-    gFBPWordmarkLogo = logo;
-    gFBPWordmarkTarget = target;
+    FBPAdoptWordmark(logo);
+    UIView *target = gFBPWordmarkTarget;
 
     static BOOL logged = NO;
     if (!logged) {
@@ -426,23 +446,32 @@ static void FBPAttachWordmarkGesture(UIView *bar) {
 // for seconds, so a search driven by layout left the plain image up all that
 // time. The name is the only thing the view has at birth; its shape is checked
 // a runloop turn later, once it has a frame.
+// A runloop turn later, when the view has a superview and a frame to judge.
+static void FBPAdoptWordmarkSoon(UIView *view) {
+    if (!NSThread.isMainThread) return;
+    __weak UIView *weak = view;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *logo = weak;
+        if (logo.superview && FBPIsWordmarkView(logo)) FBPAdoptWordmark(logo);
+    });
+}
+
 %group FBPWordmarkBirth
 
 %hook UIView
 
 - (void)setAccessibilityLabel:(NSString *)label {
     %orig;
-    if (![label isEqualToString:@"Facebook"] || !NSThread.isMainThread ||
-        ![self isKindOfClass:UIImageView.class]) {
+    if (![label isEqualToString:@"Facebook"] || ![self isKindOfClass:UIImageView.class]) {
         return;
     }
-    __weak UIView *weak = self;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIView *logo = weak;
-        if (!logo.superview || !FBPIsWordmarkView(logo)) return;
-        gFBPWordmarkLogo = logo;
-        FBPApplyWordmarkPlus(logo);
-    });
+    FBPAdoptWordmarkSoon(self);
+}
+
+- (void)setAccessibilityIdentifier:(NSString *)name {
+    %orig;
+    if (![name.lowercaseString containsString:@"wordmark"]) return;
+    FBPAdoptWordmarkSoon(self);
 }
 
 %end
