@@ -67,39 +67,12 @@ static BOOL FBPIsSearchCapsule(UIView *view) {
 static NSHashTable<UIView *> *gFBPFollowPills = nil;
 static NSHashTable<UIView *> *gFBPSearchCapsules = nil;
 
-// Hiding the capsule leaves its row's height reserved, so the description ends a
-// band short of the bottom. Slide the block down to reclaim that band, but only
-// when the capsule is the block's bottom row and never further than the band:
-// a fixed clamp once shoved the author behind the comment bar (issue #33). A
-// transform, not a frame, since ComponentKit rewrites frames on every mount.
-static void FBPCloseCapsuleGap(UIView *capsule, BOOL hidden) {
-    UIView *slot = capsule;
-    while (slot.superview && slot.superview.bounds.size.height <= 60.0) {
-        slot = slot.superview;
-    }
-
-    UIView *block = slot.superview;
-    if (!block) return;
-
-    CGFloat shift = 0.0;
-    if (hidden) {
-        // The capsule must sit at the block's bottom for its slot to be the gap:
-        // anything meaningful below it means sliding the block would move live
-        // content, so leave it be.
-        CGFloat trailing =
-            block.bounds.size.height - CGRectGetMaxY(slot.frame);
-        if (trailing >= -2.0 && trailing <= 24.0) {
-            shift = block.bounds.size.height - CGRectGetMinY(slot.frame);
-            if (shift < 0.0) shift = 0.0;
-        }
-    }
-
-    CGAffineTransform wanted = CGAffineTransformMakeTranslation(0.0, shift);
-    if (!CGAffineTransformEqualToTransform(block.transform, wanted)) {
-        block.transform = wanted;
-    }
-}
-
+// The capsule's row keeps its height once the capsule is hidden, which leaves a
+// transparent band under the description. Nothing is moved to close it: the
+// band is over the video and costs nothing, while sliding the author and the
+// caption down to meet it puts them lower than on a reel that never had a
+// capsule. That slide was issue #33 and was reported again three weeks after it
+// was narrowed, so the gap stays open.
 static void FBPSetPieceHidden(UIView *view, BOOL hidden) {
     if (view.hidden != hidden) view.hidden = hidden;
     view.userInteractionEnabled = !hidden;
@@ -123,7 +96,6 @@ void FBPReelsOverlayReassert(void) {
     for (UIView *capsule in gFBPSearchCapsules.allObjects) {
         if (!capsule.window) continue;
         FBPSetPieceHidden(capsule, hideSearch);
-        FBPCloseCapsuleGap(capsule, hideSearch);
     }
 }
 
@@ -145,9 +117,7 @@ static BOOL FBPApplyReelsOverlayIn(UIView *view, NSInteger depth) {
     if (FBPIsSearchCapsule(view)) {
         FBPTraceFire("reels.overlay.searchCapsuleFound");
         FBPRemember(&gFBPSearchCapsules, view);
-        BOOL hide = FBPEnabled(FBPKeyNoReelsSearchBar);
-        FBPSetPieceHidden(view, hide);
-        FBPCloseCapsuleGap(view, hide);
+        FBPSetPieceHidden(view, FBPEnabled(FBPKeyNoReelsSearchBar));
         return YES;
     }
 
