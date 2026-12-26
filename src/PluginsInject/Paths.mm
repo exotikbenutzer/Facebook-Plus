@@ -81,11 +81,44 @@ BOOL fbpIsExtensionPoint(NSString *identifier) {
 // Library/Caches: a real group container has it and code writing there does
 // not create it first, so the language-pack downloader's temporary file fails
 // with -3000, reported as "not enough space" (issue #9).
+// Facebook's mobile config asks whether its directory is there with
+// std::filesystem::__status, which says yes for a file of ANY kind, and then
+// opens it with the throwing directory_iterator, which nothing up the stack
+// catches. So a container that exists but will not open is not a degraded
+// container, it is abort() inside the first seconds of launch.
+//
+// Only the container itself and the mobileconfig directory Facebook keeps in it
+// are checked. NOT their contents: Facebook stores plain files beside the
+// <session>.data directories, and an earlier version of this check demanded
+// every entry be a directory, failed on a healthy container, and sent the whole
+// app to the Documents fallback.
+static BOOL fbpDirectoryOpens(NSString *path) {
+	BOOL isDirectory = NO;
+	if (![NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&isDirectory]) {
+		return YES;  // not there yet is fine; Facebook makes it itself.
+	}
+	if (!isDirectory) {
+		PILog(@"'%@' is a file where a directory belongs", path);
+		return NO;
+	}
+	NSError *error = nil;
+	[NSFileManager.defaultManager contentsOfDirectoryAtPath:path error:&error];
+	if (error) {
+		PILog(@"'%@' exists but will not open: %@", path, error);
+		return NO;
+	}
+	return YES;
+}
+
 BOOL prepareGroupContainer(NSURL *container) {
 	if (!container) {
 		return NO;
 	}
 	if (!createDirectoryIfNotExists(container.path)) {
+		return NO;
+	}
+	if (!fbpDirectoryOpens(container.path) ||
+	    !fbpDirectoryOpens([container.path stringByAppendingPathComponent:@"mobileconfig"])) {
 		return NO;
 	}
 

@@ -50,8 +50,15 @@
 	NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
 	NSString *fakePath = [[paths lastObject] stringByAppendingPathComponent:groupIdentifier];
 	NSURL *fallbackURL = [NSURL fileURLWithPath:fakePath];
-	prepareGroupContainer(fallbackURL);
-	return fallbackURL;
+	if (prepareGroupContainer(fallbackURL)) {
+		return fallbackURL;
+	}
+
+	// Nothing we can offer stands up, so let the system answer. Facebook's own
+	// path falls back to Documents on a nil, which is better than being handed
+	// a directory that aborts the app the moment it is opened.
+	PILog(@"no usable stand-in container for '%@' — leaving it to the system", groupIdentifier);
+	return %orig;
 }
 %end
 
