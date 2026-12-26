@@ -15,6 +15,7 @@
 #import "FBPHeaders.h"
 #import "FBPTrace.h"
 
+#import <objc/message.h>
 #import <objc/runtime.h>
 
 // The live eye-toggle state, exported by FBPReelsDownloader.xm.
@@ -52,7 +53,6 @@ static NSArray<NSString *> *FBPReelsSeekBarIvarNames(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         names = @[
-            @"_persistentScrubberView",
             @"_scrubberTakeBackZoneView",
             @"_commentBarScrubberTakeBackZoneView",
             @"_ftbScrubberTakeBackZoneView",
@@ -73,6 +73,16 @@ static UIView *FBPReelsChromePiece(UIViewController *player, NSString *name) {
 
     id value = object_getIvar(player, ivar);
     return [value isKindOfClass:UIView.class] ? (UIView *)value : nil;
+}
+
+static void FBPReelsSuppressSeekBar(UIView *bar, BOOL suppressed) {
+    static SEL setter;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ setter = NSSelectorFromString(@"setIsSuppressedByHost:"); });
+
+    if (!bar || ![bar respondsToSelector:setter])
+        return;
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(bar, setter, suppressed);
 }
 
 /// Brings the chrome in line with @c stripped. Answers how many views it had to
@@ -118,8 +128,10 @@ static void FBPReelsChromeSyncPlayer(UIViewController *player) {
         changed += FBPReelsChromeApply(player, FBPReelsChromeIvarNames(),
                                        FBPReelsOverlayHiddenNow());
     }
-    changed += FBPReelsChromeApply(player, FBPReelsSeekBarIvarNames(),
-                                   seekBarOff || (overlayOn && FBPReelsOverlayHiddenNow()));
+    BOOL barOff = seekBarOff || (overlayOn && FBPReelsOverlayHiddenNow());
+    changed += FBPReelsChromeApply(player, FBPReelsSeekBarIvarNames(), barOff);
+    FBPReelsSuppressSeekBar(FBPReelsChromePiece(player, @"_persistentScrubberView"),
+                            barOff);
 
     if (changed > 0) {
         // A pass that had work to do: a toggle, or chrome mounted again.
@@ -168,21 +180,21 @@ void FBPReelsChromeSyncNow(UIViewController *player) {
 
 %end // FBPReelsScrubberConfig
 
-// The bar itself refuses to come back. Hiding it once is not enough: Facebook
-// drives this view's hidden flag as the reel plays, so a pass of ours sets it
-// and the next show undoes it. The take-back zone beside it stays hidden,
-// which is how the live view told them apart.
-
+// The bar carries Facebook's own suppression, isSuppressedByHost, a stored Bool
+// the view reads itself: set on the running app it put the view to hidden with
+// alpha 0 without anything else being touched. Setting hidden by hand did not
+// hold, because this view overrides isHidden and setHidden: and drives them as
+// the reel plays, which is also why it sat somewhere else paused than playing.
 %group FBPReelsSeekBarView
 
 %hook FBPPersistentScrubberView
 
-- (void)setHidden:(BOOL)hidden {
-    if (!hidden && FBPEnabled(FBPKeyReelsHideSeekBar)) {
-        FBPTraceFire("reels.seekBar.showRefused");
-        hidden = YES;
+- (void)setIsSuppressedByHost:(BOOL)suppressed {
+    if (!suppressed && FBPEnabled(FBPKeyReelsHideSeekBar)) {
+        FBPTraceFire("reels.seekBar.unsuppressRefused");
+        suppressed = YES;
     }
-    %orig(hidden);
+    %orig(suppressed);
 }
 
 %end
