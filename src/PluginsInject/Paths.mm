@@ -87,6 +87,36 @@ BOOL prepareDefaultsContainer(NSURL *container) {
 	return createDirectoryIfNotExists(preferences.path);
 }
 
+// Fallback for when the keychain cannot answer, above all a locked device: iOS
+// files an item with no explicit group under the FIRST keychain-access-groups
+// entry, so the entitlement gives the same answer. Then application-identifier.
+NSString *fbpAccessGroupFromEntitlements(void) {
+	LSBundleProxy *bundleProxy = [objc_getClass("LSBundleProxy") bundleProxyForCurrentProcess];
+	NSDictionary *entitlements = bundleProxy.entitlements;
+	if (![entitlements isKindOfClass:NSDictionary.class]) {
+		return nil;
+	}
+
+	id groups = entitlements[@"keychain-access-groups"];
+	if ([groups isKindOfClass:NSArray.class]) {
+		for (id group in (NSArray *)groups) {
+			if (![group isKindOfClass:NSString.class] || ((NSString *)group).length == 0) {
+				continue;
+			}
+			if ([(NSString *)group hasPrefix:@"com.apple."]) {
+				continue;
+			}
+			return (NSString *)group;
+		}
+	}
+
+	id identifier = entitlements[@"application-identifier"];
+	if ([identifier isKindOfClass:NSString.class] && ((NSString *)identifier).length > 0) {
+		return (NSString *)identifier;
+	}
+	return nil;
+}
+
 // Resolved on demand and CACHED ONLY ON SUCCESS. A dispatch_once would cache a
 // failure just as permanently: LSBundleProxy is not always usable at the first
 // call in the notification extension, and one lost race then sends every later

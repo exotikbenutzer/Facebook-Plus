@@ -22,7 +22,7 @@
 
 #import "Header.h"
 #import "../Core/fishhook/fishhook.h"
-#if !FBP_NOTIFY_BRIDGE
+#if !FBP_NOTIFY_BRIDGE && !FBP_SHARE_BRIDGE
 #import "../Core/FBPlus.h"
 #import "../Core/FBPPrefs.h"
 #endif
@@ -267,7 +267,7 @@ static NSString *describeAction(FBPAccessGroupAction action) {
 static atomic_bool gFBPTraceSecItem = false;
 
 void fbpRefreshSecTracing(void) {
-#if FBP_NOTIFY_BRIDGE
+#if FBP_NOTIFY_BRIDGE || FBP_SHARE_BRIDGE
 	// The extension links none of the tweak's settings code, and its own
 	// launch is a few hundred milliseconds that nobody is watching a feed
 	// through, so it simply never traces.
@@ -335,8 +335,8 @@ static OSStatus fbpSecItemDelete(CFDictionaryRef query) {
 	}
 }
 
-// INSTALLED UNCONDITIONALLY, in the main app and in the notification
-// extension alike: both have to agree on the group the session is written to.
+// INSTALLED UNCONDITIONALLY, in the main app and in every extension shim
+// alike: all of them have to agree on the group the session is written to.
 void rebindSecFuncs() {
 	// Warmed before the shims can be reached: no defaults read inside a call.
 	primeKeychainRebindPref();

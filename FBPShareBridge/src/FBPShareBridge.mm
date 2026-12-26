@@ -146,6 +146,15 @@ __attribute__((constructor)) static void FBPShareBridgeInit() {
 			return;
 		}
 
+		// Order matches PluginsInject.mm: the entitlement question is an XPC
+		// round trip that must not start inside a keychain call, and the
+		// access-group probe calls the ORIGINAL SecItem* functions, which
+		// exist only once the rebinds are in.
+		__attribute__((unused)) BOOL original = fbpProcessHasOriginalEntitlements();
+		rebindSecFuncs();
+		NSString *group = fbpResolvedAccessGroup();
+		FBPShareLog(@"keychain access group: %@", group ?: @"(unresolved, will retry)");
+
 		BOOL container = fbpShareExchange([NSFileManager class],
 			@selector(containerURLForSecurityApplicationGroupIdentifier:),
 			@selector(fbpShare_containerURLForSecurityApplicationGroupIdentifier:));
