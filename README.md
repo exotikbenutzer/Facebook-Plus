@@ -208,8 +208,10 @@ This project requires [Theos](https://theos.dev) to build. Ensure you have it in
      - fakesigns every injected binary for sideloading;
      - builds `FBPNotifyBridge/src` and adds the resulting dylib to the app's
        `NotificationServiceExtension.appex` (see
-       [below](#-notifications-on-sideloaded-builds));
-       skip it with `NSE_BRIDGE=0 python3 build.py`.
+       [below](#-notifications-on-sideloaded-builds)), and `FBPShareBridge/src`
+       into `ShareExtension.appex`, without which the share sheet closes itself
+       when Facebook is picked in it;
+       skip both with `NSE_BRIDGE=0 python3 build.py`.
 
 
 <details>
