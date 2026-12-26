@@ -33,8 +33,8 @@ FBPShareBridge_FILES = \
 	../../src/PluginsInject/SecRebinds.xm \
 	../../src/Core/fishhook/fishhook.c
 
-# Diagnostic builds also write into the shared trace file the app's
-# Settings page exports, so this process can be read without a Mac attached.
+# The trace is compiled into every build, so this process writes into the same
+# file the app's Settings page exports and can be read without a Mac attached.
 FBPShareBridge_FILES += ../../src/Core/FBPTrace.m
 
 FBPShareBridge_CFLAGS += -fobjc-arc -Wno-deprecated-declarations -I../../src/PluginsInject -DFBP_SHARE_BRIDGE=1

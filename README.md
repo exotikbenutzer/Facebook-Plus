@@ -214,7 +214,8 @@ This project requires [Theos](https://theos.dev) to build. Ensure you have it in
        `NotificationServiceExtension.appex` (see
        [below](#-notifications-on-sideloaded-builds)), and `FBPShareBridge/src`
        into `ShareExtension.appex`, without which the share sheet closes itself
-       when Facebook is picked in it;
+       when Facebook is picked in it
+       ([`FBPShareBridge/README.md`](FBPShareBridge/README.md));
        skip both with `NSE_BRIDGE=0 python3 build.py`.
 
 
@@ -257,7 +258,7 @@ ones are missing, and exports the result as JSON for a bug report.
 ```text
 ├── FBPNotifyBridge                # Slim dylib injected into NotificationServiceExtension.appex (session bridge)
 ├── FBPShareBridge                 # Slim dylib injected into ShareExtension.appex: the container and keychain
-│                                  # redirects the share sheet needs, with no Substrate dependency
+│                                  # redirects the share sheet needs, with no Substrate dependency (README inside)
 ├── Localizations                  # Translations (ar, bn, de, es, fr, hi, id, it, ja, ko, pl, pt-BR, ru, tr, vi, zh-Hans, zh-Hant)
 ├── OpenInFacebookSafariExtension  # Safari web extension built into PlugIns ("Open in Facebook")
 ├── resources                      # Assets (App icons, SVGs, and asset bundles)

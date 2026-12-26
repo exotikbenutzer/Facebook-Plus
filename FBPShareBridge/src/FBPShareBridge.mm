@@ -1,15 +1,11 @@
 // FBPShareBridge — loaded into Facebook's ShareExtension.appex and nothing
-// else. Picking Facebook in the system share sheet closed the sheet again:
-// the extension aborted before its view controller was built. No signer's
-// profile can grant group.com.facebook.Facebook, so -[NSFileManager
-// containerURLForSecurityApplicationGroupIdentifier:] returns nil in the
-// appex, and FBMobileConfigGetContainerPath hands that nil to FBFatal with
-// Facebook's own words: "shared container url cannot be nil, please update
-// provisioning profile".
+// else. Without it, picking Facebook in the share sheet closes the sheet: no
+// signer's profile grants group.com.facebook.Facebook, so the container call
+// returns nil in the appex and FBMobileConfigGetContainerPath hands that nil
+// to FBFatal. Why it is a separate dylib, what each redirect is for and how to
+// trace it on a device: ../README.md.
 //
-// Links Foundation and nothing else. It does NOT reuse FBPNotifyBridge, whose
-// logos hooks drag in CydiaSubstrate; that framework is absent on a sideloaded
-// device, so dyld kills any extension it is injected into at launch.
+// NOTHING HERE MAY LINK CydiaSubstrate; see the Makefile's `check` target.
 //
 // The redirects below are the mapping SideloadFix.xm installs in the app. Both
 // processes must agree on the path. CHANGE ONE, CHANGE BOTH.
@@ -25,7 +21,8 @@
 #pragma mark - Logging
 
 // os_log always, so a failure this early still leaves a trail in the device
-// console; the shared trace file too in a diagnostic build.
+// console, and the shared trace file the Settings page exports, which is the
+// only way to read this process without a Mac attached.
 static void FBPShareLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void FBPShareLog(NSString *format, ...) {
 	static os_log_t log;

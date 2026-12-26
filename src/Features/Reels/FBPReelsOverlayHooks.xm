@@ -25,9 +25,8 @@ static Class FBPFollowBorderClass(void) {
     return cls;
 }
 
-// Out to the control that carries the tap. Bounded: an unbounded walk would
-// reach the whole overlay if this corner is reshaped, and the fallback then
-// hides the pill but leaves the tap, which is visibly wrong, not silently.
+// Out to the control that carries the tap. Bounded, so a reshaped corner fails
+// visibly (pill hidden, tap left) rather than reaching the whole overlay.
 static UIView *FBPFollowPill(UIView *border) {
     UIView *view = border;
     for (NSInteger depth = 0; view && depth < 4; depth++) {
@@ -67,12 +66,9 @@ static BOOL FBPIsSearchCapsule(UIView *view) {
 static NSHashTable<UIView *> *gFBPFollowPills = nil;
 static NSHashTable<UIView *> *gFBPSearchCapsules = nil;
 
-// The capsule's row keeps its height once the capsule is hidden, which leaves a
-// transparent band under the description. Nothing is moved to close it: the
-// band is over the video and costs nothing, while sliding the author and the
-// caption down to meet it puts them lower than on a reel that never had a
-// capsule. That slide was issue #33 and was reported again three weeks after it
-// was narrowed, so the gap stays open.
+// The hidden capsule's row keeps its height, leaving a transparent band over
+// the video. Nothing is moved to close it: sliding the author down puts them
+// lower than on a reel that never had one. That was issue #33, twice.
 static void FBPSetPieceHidden(UIView *view, BOOL hidden) {
     if (view.hidden != hidden) view.hidden = hidden;
     view.userInteractionEnabled = !hidden;
@@ -99,9 +95,8 @@ void FBPReelsOverlayReassert(void) {
     }
 }
 
-// The pill sits about twenty views below the cell — the overlay nests several
-// passthrough layers — so the limit is only here to stop a cycle, not to stop
-// the walk early. A shallower one silently finds nothing.
+// The pill sits about twenty views below the cell, so the limit is only here
+// to stop a cycle. A shallower one silently finds nothing.
 static BOOL FBPApplyReelsOverlayIn(UIView *view, NSInteger depth) {
     if (!view || depth > 40) return NO;
 
@@ -155,8 +150,7 @@ void FBPReelsOverlayApply(UIView *root) {
 %hook FBShortsCustomHitTestView
 
 // Re-laid-out whenever a reel is mounted, in the same pass that re-shows the
-// chrome. The cell one level up lays out before the mount and is never asked
-// again.
+// chrome. The cell above lays out before the mount and is never asked again.
 - (void)layoutSubviews {
     %orig;
 
