@@ -21,28 +21,38 @@
 
 %hook NSFileManager
 - (NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)groupIdentifier {
-	// A group this process really holds must be left alone: where Facebook's
-	// own groups are intact the notification extension carries no tweak and
-	// reads the real container, so moving the app's side writes the session
-	// where the extension never looks.
+	// Left alone where the process really holds it: the extension carries no
+	// tweak there and reads the real container, so moving the app's side
+	// writes the session where the extension never looks.
 	if (fbpShouldLeaveAppGroupAlone(groupIdentifier)) {
 		PILog(@"app group '%@' is held by this signature — leaving it alone", groupIdentifier);
 		return %orig;
 	}
 
-	// Prepared, not just created: a real group container comes with
-	// Library/Caches, and code writing a temporary file there does not make it.
+	// Handed back only once prepareGroupContainer has proved it opens:
+	// Facebook's mobile config reads this directory with throwing
+	// std::filesystem calls and catches nothing, so one we failed to prepare
+	// is an abort at launch, not a degraded container.
 	if (NSURL *ourAppGroupURL = getAppGroupPathIfExists()) {
 		NSURL *fakeAppGroupURL = [ourAppGroupURL URLByAppendingPathComponent:groupIdentifier];
-		prepareGroupContainer(fakeAppGroupURL);
-		return fakeAppGroupURL;
+		if (prepareGroupContainer(fakeAppGroupURL)) {
+			return fakeAppGroupURL;
+		}
+		PILog(@"could not prepare '%@' in the app group container — falling back to Documents",
+			  groupIdentifier);
 	}
 
 	NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
 	NSString *fakePath = [[paths lastObject] stringByAppendingPathComponent:groupIdentifier];
 	NSURL *fallbackURL = [NSURL fileURLWithPath:fakePath];
-	prepareGroupContainer(fallbackURL);
-	return fallbackURL;
+	if (prepareGroupContainer(fallbackURL)) {
+		return fallbackURL;
+	}
+
+	// Nothing of ours stands up: Facebook's own path falls back to Documents
+	// on a nil, which beats a directory that aborts the app when opened.
+	PILog(@"no usable stand-in container for '%@' — leaving it to the system", groupIdentifier);
+	return %orig;
 }
 %end
 

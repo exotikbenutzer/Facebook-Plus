@@ -283,6 +283,8 @@
 "row.nogroups.title" = "グループの提案を削除";
 "row.nomainstories.desc" = "フィードの最上部にあるメインのストーリーズバーを非表示にします。";
 "row.nomainstories.title" = "上部ストーリーズバーを削除";
+"row.nomessengerbar.desc" = "ページの写真投稿の下に表示される「Messengerで開く」バーを非表示にします。";
+"row.nomessengerbar.title" = "Messengerバーを削除";
 "row.nopymk.title" = "「知り合いかも」を非表示";
 "row.norecs.desc" = "アルゴリズムによるおすすめ投稿を非表示にします。";
 "row.norecs.title" = "おすすめを削除";
@@ -320,14 +322,14 @@
 "row.oled.title" = "OLED ダークモード";
 "row.oleddividers.desc" = "OLEDモードで投稿間の薄い線を残します。オフにするとフィード全体が黒になります。";
 "row.oleddividers.title" = "投稿の区切り線を表示";
-"row.oledgreydiag.desc" = "OLED がグレーのままにした大きな領域を、バグ報告用に記録します。診断ビルドのみ。";
-"row.oledgreydiag.title" = "グレーの領域をログに記録";
 "row.plusmode.desc" = "Plus機能の解放方法です。片方で動作しない場合はもう片方をお試しください。";
 "row.plusmode.direct" = "直接フック";
 "row.plusmode.title" = "解除方法";
 "row.plusmode.trial" = "トライアル";
 "row.reelscinema.desc" = "リールの視聴中はタブバーを隠し、空いた分だけ動画を大きくします。";
 "row.reelscinema.title" = "リールを全画面に";
+"row.reelshideseekbar.desc" = "リールの進行バーを画面から外し、それを呼び戻す帯も隠します。";
+"row.reelshideseekbar.title" = "シークバーを隠す";
 "row.reelspip.desc" = "リールにピクチャ・イン・ピクチャのボタンを表示し、動画がフローティングウインドウで再生され続けるようにします。";
 "row.reelspip.title" = "ピクチャ・イン・ピクチャを有効にする";
 "row.reset.title" = "すべての設定をリセット";

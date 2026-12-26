@@ -69,9 +69,19 @@ jobs:
       - name: Build the tweak package (.deb)
         run: python3 build.py --no-ipa
 
-      - name: Build the notification-bridge dylib (best effort)
+      # One shim per app extension: FBPNotifyBridge for the notification service,
+      # FBPShareBridge for the share sheet. Best effort, and each on its own, so
+      # one failing does not cost the release the other.
+      - name: Build the extension bridge dylibs (best effort)
         continue-on-error: true
-        run: make -C FBPNotifyBridge/src FINALPACKAGE=1
+        run: |
+          set -uo pipefail
+          for bridge in FBPNotifyBridge FBPShareBridge; do
+            echo "::group::$bridge"
+            make -C "$bridge/src" FINALPACKAGE=1 \
+              || echo "::warning title=$bridge did not build::It will be missing from this release."
+            echo "::endgroup::"
+          done
 
       - name: Collect release assets
         id: assets
@@ -84,12 +94,18 @@ jobs:
           # already lives inside the .deb.
           cp packages/Facebook-Plus-v*.deb dist/ 2>/dev/null || true
           cp packages/Facebook-Plus-v*.zip dist/ 2>/dev/null || true
-          # The notification-service bridge dylib, when it built.
-          if [ -f FBPNotifyBridge/src/.theos/obj/FBPNotifyBridge.dylib ]; then
-            cp FBPNotifyBridge/src/.theos/obj/FBPNotifyBridge.dylib dist/FBPNotifyBridge.dylib
-          elif [ -f packages/FBPNotifyBridge.dylib ]; then
-            cp packages/FBPNotifyBridge.dylib dist/FBPNotifyBridge.dylib
-          fi
+          # Each extension bridge dylib that built. The names are fixed: every
+          # appex loads its own by the name written into its load command, so
+          # neither may be renamed on the way out.
+          for bridge in FBPNotifyBridge FBPShareBridge; do
+            if [ -f "$bridge/src/.theos/obj/$bridge.dylib" ]; then
+              cp "$bridge/src/.theos/obj/$bridge.dylib" "dist/$bridge.dylib"
+            elif [ -f "packages/$bridge.dylib" ]; then
+              cp "packages/$bridge.dylib" "dist/$bridge.dylib"
+            else
+              echo "::warning title=$bridge.dylib missing::Not attached to this release."
+            fi
+          done
           echo "Assets to attach:"
           ls -la dist/
           if [ -z "$(ls -A dist/)" ]; then

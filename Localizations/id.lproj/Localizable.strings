@@ -283,6 +283,8 @@
 "row.nogroups.title" = "Hapus Saran Grup";
 "row.nomainstories.desc" = "Menyembunyikan bilah Story utama di bagian paling atas feed.";
 "row.nomainstories.title" = "Hapus Bilah Story Atas";
+"row.nomessengerbar.desc" = "Menyembunyikan bilah \"Terbuka di Messenger\" di bawah postingan foto dari Halaman.";
+"row.nomessengerbar.title" = "Hapus Bilah Messenger";
 "row.nopymk.title" = "Sembunyikan “Orang yang Mungkin Anda Kenal”";
 "row.norecs.desc" = "Menyembunyikan postingan yang disarankan algoritma.";
 "row.norecs.title" = "Hapus Rekomendasi";
@@ -320,14 +322,14 @@
 "row.oled.title" = "Mode Gelap OLED";
 "row.oleddividers.desc" = "Mempertahankan garis tipis antar postingan di mode OLED. Matikan untuk feed sepenuhnya hitam.";
 "row.oleddividers.title" = "Tampilkan Pembatas Postingan";
-"row.oledgreydiag.desc" = "Mencatat permukaan besar yang dibiarkan kelabu oleh OLED, untuk laporan bug. Hanya pada build diagnostik.";
-"row.oledgreydiag.title" = "Catat Permukaan Kelabu";
 "row.plusmode.desc" = "Metode membuka fitur Plus. Jika salah satu tidak berhasil, coba yang lain.";
 "row.plusmode.direct" = "Hook langsung";
 "row.plusmode.title" = "Metode Buka";
 "row.plusmode.trial" = "Uji coba";
 "row.reelscinema.desc" = "Menyembunyikan bilah tab saat menonton Reels dan memperbesar videonya mengisi ruang itu.";
 "row.reelscinema.title" = "Reels Layar Penuh";
+"row.reelshideseekbar.desc" = "Menjaga bilah progres Reels tetap di luar layar, berikut bidang yang memunculkannya kembali.";
+"row.reelshideseekbar.title" = "Sembunyikan Bilah Geser";
 "row.reelspip.desc" = "Menampilkan tombol Picture in Picture di Reels, agar videonya terus berjalan di jendela mengambang.";
 "row.reelspip.title" = "Aktifkan Picture In Picture";
 "row.reset.title" = "Setel Ulang Semua Pengaturan";

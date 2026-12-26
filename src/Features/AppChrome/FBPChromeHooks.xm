@@ -257,7 +257,6 @@ static BOOL FBPIsWordmarkView(UIView *candidate) {
 /// What the top bar holds when the wordmark is not in it. Diagnostic builds
 /// only, once per launch, for a phone that cannot be attached to.
 static void FBPReportWordmarkMiss(UIView *bar) {
-#if FBP_DIAG
     static BOOL reported = NO;
     if (reported) return;
     reported = YES;
@@ -292,7 +291,6 @@ static void FBPReportWordmarkMiss(UIView *bar) {
                 candidate.accessibilityLabel ?: @"(nil)",
                 NSStringFromCGRect(inWindow));
     }
-#endif
 }
 
 /// Long press on the top "facebook" wordmark opens Facebook Plus settings.
@@ -312,14 +310,105 @@ static void FBPReportWordmarkMiss(UIView *bar) {
 /// another walk, and a bar with no wordmark in it is re-examined once a second
 /// rather than on every layout pass.
 static __weak UIView *gFBPWordmarkTarget = nil;
+static __weak UIView *gFBPWordmarkLogo = nil;
 static CFAbsoluteTime gFBPWordmarkSearchedAt = 0;
 
-static void FBPAttachWordmarkGesture(UIView *bar) {
-    UIView *attached = gFBPWordmarkTarget;
-    if (attached && attached.window) return;
+/// Facebook's wordmark is a template IMAGE of its logotype, so "plus" cannot be
+/// appended to it, and a label set beside it never matches: two faces, two
+/// sizes. Both words are drawn as ONE label instead, in Optimistic — Facebook's
+/// own brand face — with the image left underneath at zero alpha so the bar
+/// keeps its layout. The label shrinks itself to the room the bar leaves,
+/// which is what keeps it whole on a narrow screen.
+static UIFont *FBPWordmarkFont(CGFloat size) {
+    return [UIFont fontWithName:@"OptimisticVFApp-Regular-Lite_Bold-95" size:size]
+           ?: [UIFont systemFontOfSize:size weight:UIFontWeightBold];
+}
 
+static __weak UILabel *gFBPWordmarkLabel = nil;
+
+static void FBPApplyWordmarkPlus(UIView *logo) {
+    CGRect box = logo.bounds;
+    if (!logo || !logo.superview || box.size.height <= 0) return;
+
+    // Kept by reference, not looked up under a host: the host it belongs in can
+    // change from one pass to the next, and ComponentKit builds a new image
+    // view whenever it rebuilds the bar.
+    UILabel *mark = gFBPWordmarkLabel;
+    if (!mark) {
+        mark = [UILabel new];
+        mark.text = @"facebook plus";
+        mark.userInteractionEnabled = YES;
+        mark.adjustsFontSizeToFitWidth = YES;
+        mark.minimumScaleFactor = 0.6;
+        mark.isAccessibilityElement = YES;
+        mark.accessibilityLabel = @"Facebook Plus";
+        gFBPWordmarkLabel = mark;
+    }
+
+    CGFloat high = MAX(24, box.size.height);
+    // Fitted, not guessed: the size at which "facebook" alone comes out exactly
+    // as wide as the image it covers, so the words keep the size they had.
+    CGFloat size = high * 0.8;
+    CGFloat drawn = [@"facebook" sizeWithAttributes:
+                        @{ NSFontAttributeName: FBPWordmarkFont(size) }].width;
+    if (drawn > 0) size = size * box.size.width / drawn;
+    if (fabs(mark.font.pointSize - size) > 0.5) mark.font = FBPWordmarkFont(size);
+    mark.textColor = logo.tintColor;
+    CGFloat wide = ceil([mark sizeThatFits:CGSizeMake(CGFLOAT_MAX, high)].width) + 2;
+
+    // The view the image sits in is sized to the image, and a touch outside a
+    // view never reaches its subviews however they are drawn, so a label hung
+    // there answered a press on "facebook" and not on "plus". Hang it from the
+    // first ancestor with room for the whole word instead.
+    UIView *host = logo.superview;
+    for (NSInteger step = 0; step < 5 && host.superview; step++) {
+        CGRect at = [logo convertRect:box toView:host];
+        if (CGRectGetMinX(at) + wide <= host.bounds.size.width) break;
+        host = host.superview;
+    }
+    if (mark.superview != host) [host addSubview:mark];
+    FBPAttachSettingsGesture(mark);
+    logo.alpha = 0;
+
+    CGRect at = [logo convertRect:box toView:host];
+    CGRect want = CGRectMake(CGRectGetMinX(at), CGRectGetMidY(at) - high / 2, wide, high);
+    if (!CGRectEqualToRect(mark.frame, want)) mark.frame = want;
+
+    // Nothing between the label and the bar may clip, or the word is cut off.
+    for (UIView *up = host; up && up.bounds.size.height < 90; up = up.superview) {
+        if (up.clipsToBounds) up.clipsToBounds = NO;
+    }
+}
+
+/// Everything the wordmark needs, from whichever path found it: the long press
+/// that opens settings belongs to its wrapper, the words to the view itself.
+/// Both are idempotent, so a caller never has to ask whether it is the first.
+static void FBPAdoptWordmark(UIView *logo) {
+    if (!logo) return;
+    UIView *target = logo.superview ?: logo;
+    target.userInteractionEnabled = YES;
+    FBPAttachSettingsGesture(target);
+    gFBPWordmarkTarget = target;
+    gFBPWordmarkLogo = logo;
+    FBPApplyWordmarkPlus(logo);
+}
+
+static void FBPAttachWordmarkGesture(UIView *bar) {
+    // Gated on the LOGO, not on the gesture's target: the wrapper outlives the
+    // image view it holds, so watching the wrapper meant never looking again.
+    UIView *known = gFBPWordmarkLogo;
+    if (known && known.window) {
+        FBPAdoptWordmark(known);
+        return;
+    }
+
+
+    static CFAbsoluteTime first = 0;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (now - gFBPWordmarkSearchedAt < 1.0) return;
+    if (first == 0) first = now;
+    // The bar is rebuilt over and over for the first seconds of a launch, so a
+    // once-a-second search spends that whole time showing Facebook's own image.
+    if (now - gFBPWordmarkSearchedAt < (now - first < 20 ? 0.1 : 1.0)) return;
     gFBPWordmarkSearchedAt = now;
 
     BOOL (^test)(UIView *) = ^BOOL(UIView *candidate) {
@@ -339,10 +428,8 @@ static void FBPAttachWordmarkGesture(UIView *bar) {
 
     // The image view is non-interactive; its wrapper carries touches and is sized
     // to the wordmark. Fall back to the image view itself if it has no superview.
-    UIView *target = logo.superview ?: logo;
-    target.userInteractionEnabled = YES;
-    FBPAttachSettingsGesture(target);
-    gFBPWordmarkTarget = target;
+    FBPAdoptWordmark(logo);
+    UIView *target = gFBPWordmarkTarget;
 
     static BOOL logged = NO;
     if (!logged) {
@@ -353,6 +440,43 @@ static void FBPAttachWordmarkGesture(UIView *bar) {
                      inBar ? @"in bar" : @"elsewhere in window");
     }
 }
+
+// Caught the moment Facebook names it, rather than on the next layout pass:
+// on iOS 27 the bar lays out before the wordmark is mounted and then not again
+// for seconds, so a search driven by layout left the plain image up all that
+// time. The name is the only thing the view has at birth; its shape is checked
+// a runloop turn later, once it has a frame.
+// A runloop turn later, when the view has a superview and a frame to judge.
+static void FBPAdoptWordmarkSoon(UIView *view) {
+    if (!NSThread.isMainThread) return;
+    __weak UIView *weak = view;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *logo = weak;
+        if (logo.superview && FBPIsWordmarkView(logo)) FBPAdoptWordmark(logo);
+    });
+}
+
+%group FBPWordmarkBirth
+
+%hook UIView
+
+- (void)setAccessibilityLabel:(NSString *)label {
+    %orig;
+    if (![label isEqualToString:@"Facebook"] || ![self isKindOfClass:UIImageView.class]) {
+        return;
+    }
+    FBPAdoptWordmarkSoon(self);
+}
+
+- (void)setAccessibilityIdentifier:(NSString *)name {
+    %orig;
+    if (![name.lowercaseString containsString:@"wordmark"]) return;
+    FBPAdoptWordmarkSoon(self);
+}
+
+%end
+
+%end // FBPWordmarkBirth
 
 %group FBPNavLogo
 
@@ -466,4 +590,8 @@ void FBPInitChromeHooks(void) {
     if (objc_getClass("FBMovableNavigationBarView")) {
         FBP_ONCE(gNavLogoMovable) { %init(FBPNavLogoMovable); }
     }
+
+    // No class of Facebook's to gate on: the hook is on UIView, and the name it
+    // watches for is the wordmark's own.
+    FBP_ONCE(gWordmarkBirth) { %init(FBPWordmarkBirth); }
 }

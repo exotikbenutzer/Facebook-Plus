@@ -283,6 +283,8 @@
 "row.nogroups.title" = "Eliminar sugerencias de grupos";
 "row.nomainstories.desc" = "Oculta la barra principal de historias en la parte superior del feed.";
 "row.nomainstories.title" = "Eliminar barra superior de historias";
+"row.nomessengerbar.desc" = "Oculta la barra «Se abre en Messenger» bajo las publicaciones con fotos de las páginas.";
+"row.nomessengerbar.title" = "Eliminar barra de Messenger";
 "row.nopymk.title" = "Ocultar “Personas que quizás conozcas”";
 "row.norecs.desc" = "Oculta las publicaciones sugeridas por el algoritmo.";
 "row.norecs.title" = "Eliminar recomendaciones";
@@ -320,14 +322,14 @@
 "row.oled.title" = "Modo oscuro OLED";
 "row.oleddividers.desc" = "Mantiene las líneas tenues entre publicaciones en modo OLED. Desactívalo para un feed totalmente negro.";
 "row.oleddividers.title" = "Mostrar separadores de publicaciones";
-"row.oledgreydiag.desc" = "Registra las superficies grandes que OLED dejó en gris, para informes de errores. Solo en compilaciones de diagnóstico.";
-"row.oledgreydiag.title" = "Registrar superficies grises";
 "row.plusmode.desc" = "Método de desbloqueo de Plus. Si uno no funciona, prueba con el otro.";
 "row.plusmode.direct" = "Hook directo";
 "row.plusmode.title" = "Método de desbloqueo";
 "row.plusmode.trial" = "Prueba";
 "row.reelscinema.desc" = "Oculta la barra de pestañas mientras ves Reels y agranda el vídeo hasta ocupar ese espacio.";
 "row.reelscinema.title" = "Reels a pantalla completa";
+"row.reelshideseekbar.desc" = "Mantiene fuera de la pantalla la barra de progreso de Reels y la franja que la hace volver.";
+"row.reelshideseekbar.title" = "Ocultar la barra de progreso";
 "row.reelspip.desc" = "Muestra un botón de imagen en imagen en los Reels, para que el vídeo siga reproduciéndose en una ventana flotante.";
 "row.reelspip.title" = "Activar imagen en imagen";
 "row.reset.title" = "Restablecer todos los ajustes";

@@ -283,6 +283,8 @@
 "row.nogroups.title" = "移除小组推荐";
 "row.nomainstories.desc" = "隐藏信息流最顶部的快拍栏。";
 "row.nomainstories.title" = "移除顶部快拍栏";
+"row.nomessengerbar.desc" = "隐藏公共主页照片帖子下方的“在 Messenger 中打开”栏。";
+"row.nomessengerbar.title" = "移除 Messenger 栏";
 "row.nopymk.title" = "移除“你可能认识的人”";
 "row.norecs.desc" = "隐藏算法推荐的帖子。";
 "row.norecs.title" = "移除推荐内容";
@@ -320,14 +322,14 @@
 "row.oled.title" = "OLED 深色模式";
 "row.oleddividers.desc" = "在 OLED 模式下保留帖子之间的浅色分隔线。关闭则整个信息流全黑。";
 "row.oleddividers.title" = "显示帖子分隔线";
-"row.oledgreydiag.desc" = "记录 OLED 未变黑的大块灰色区域，供提交错误报告使用。仅在诊断版本中可用。";
-"row.oledgreydiag.title" = "记录灰色区域";
 "row.plusmode.desc" = "Plus 功能的解锁方式。若一种无效，请尝试另一种。";
 "row.plusmode.direct" = "直接挂钩";
 "row.plusmode.title" = "解锁方式";
 "row.plusmode.trial" = "试用";
 "row.reelscinema.desc" = "观看 Reels 时隐藏标签栏，并把视频放大填进空出来的位置。";
 "row.reelscinema.title" = "全屏 Reels";
+"row.reelshideseekbar.desc" = "让 Reels 的进度条不再出现，连同让它回来的触摸条一起隐藏。";
+"row.reelshideseekbar.title" = "隐藏进度条";
 "row.reelspip.desc" = "在 Reels 上显示画中画按钮，让视频在悬浮窗口里继续播放。";
 "row.reelspip.title" = "开启画中画";
 "row.reset.title" = "重置所有设置";

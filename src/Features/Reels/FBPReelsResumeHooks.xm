@@ -18,6 +18,10 @@
 
 #import <objc/runtime.h>
 
+// Defined in FBPFeedSeenHooks.xm: whether this run has anything to come back
+// to. Without it a cold start is told its empty pool is still good.
+extern BOOL FBPAppHasBeenBackgrounded(void);
+
 #pragma mark - Reels feed refetch (CSR path)
 
 %group FBPReelsHeadRefetch
@@ -27,19 +31,19 @@
 
 - (BOOL)shouldRefreshData:(id)arg1 {
     FBPTraceFire("reels.FBVideoHomeFeedFetchingCSREmitter.shouldRefreshData");
-    if (FBPEnabled(FBPKeyNoAutoRefresh)) return NO;
+    if (FBPEnabled(FBPKeyNoAutoRefresh) && FBPAppHasBeenBackgrounded()) return NO;
     return %orig;
 }
 
 - (BOOL)isDataInvalid:(id)arg1 {
     FBPTraceFire("reels.FBVideoHomeFeedFetchingCSREmitter.isDataInvalid");
-    if (FBPEnabled(FBPKeyNoAutoRefresh)) return NO;
+    if (FBPEnabled(FBPKeyNoAutoRefresh) && FBPAppHasBeenBackgrounded()) return NO;
     return %orig;
 }
 
 - (void)_fetchHeadOnEnterForeground {
     FBPTraceFire("reels.FBVideoHomeFeedFetchingCSREmitter.fetchHeadOnEnterForeground");
-    if (FBPEnabled(FBPKeyNoAutoRefresh)) return;
+    if (FBPEnabled(FBPKeyNoAutoRefresh) && FBPAppHasBeenBackgrounded()) return;
     %orig;
 }
 
@@ -55,13 +59,13 @@
 
 - (BOOL)shouldRefreshData:(id)arg1 {
     FBPTraceFire("reels.FBVideoHomeFeedFetchingEmitter.shouldRefreshData");
-    if (FBPEnabled(FBPKeyNoAutoRefresh)) return NO;
+    if (FBPEnabled(FBPKeyNoAutoRefresh) && FBPAppHasBeenBackgrounded()) return NO;
     return %orig;
 }
 
 - (BOOL)isDataInvalid:(id)arg1 {
     FBPTraceFire("reels.FBVideoHomeFeedFetchingEmitter.isDataInvalid");
-    if (FBPEnabled(FBPKeyNoAutoRefresh)) return NO;
+    if (FBPEnabled(FBPKeyNoAutoRefresh) && FBPAppHasBeenBackgrounded()) return NO;
     return %orig;
 }
 
@@ -79,7 +83,7 @@
 // pull-to-refresh and tab reselect keep running.
 - (void)_startCacheInvalidationTimerDueToAutoRefresh {
     FBPTraceFire("reels.FBVideoHomeCSRRefreshBasedCacheInvalidator.autoRefreshTimer");
-    if (FBPEnabled(FBPKeyNoAutoRefresh)) return;
+    if (FBPEnabled(FBPKeyNoAutoRefresh) && FBPAppHasBeenBackgrounded()) return;
     %orig;
 }
 

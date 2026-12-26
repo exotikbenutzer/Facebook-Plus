@@ -231,6 +231,8 @@
 "row.noailabels.title" = "Hide AI Posts";
 "row.noautorefresh.desc" = "Comes back to the feed you left instead of fetching a new one. Pull down when you want new posts.";
 "row.noautorefresh.title" = "Do Not Refresh On Return";
+"row.nomessengerbar.desc" = "Hides the \"Opens in Messenger\" bar under photo posts from Pages.";
+"row.nomessengerbar.title" = "Remove Messenger Bar";
 "row.noseenposts.desc" = "Keeps posts you scrolled past out of the feed for the rest of the session. Close the app and they may come back.";
 "row.noseenposts.title" = "Hide Posts You Have Seen";
 "row.notelemetry.desc" = "Stops the ad, screenshot and usage reports sent in the background.";
@@ -289,6 +291,8 @@
 "row.downloadreels.title" = "Download Reels";
 "row.reelscinema.desc" = "Hides the tab bar while watching Reels and grows the video into the space it leaves.";
 "row.reelscinema.title" = "Full Screen Reels";
+"row.reelshideseekbar.desc" = "Keeps the Reels progress bar off the screen, along with the strip that brings it back.";
+"row.reelshideseekbar.title" = "Hide Seek Bar";
 "row.reelspip.desc" = "Show a Picture in Picture button on Reels, so the video keeps playing in a floating window.";
 "row.reelspip.title" = "Enable Picture In Picture";
 "row.downloadstories.desc" = "Show the download button while viewing Stories.";
@@ -353,8 +357,6 @@
 "row.glasstabbar.title" = "Liquid Glass Tab Bar";
 "row.oleddividers.desc" = "Keeps the faint lines between posts in OLED mode. Turn off for a fully black feed.";
 "row.oleddividers.title" = "Show Post Dividers";
-"row.oledgreydiag.desc" = "Logs large surfaces OLED left grey, for bug reports. Diagnostic builds only.";
-"row.oledgreydiag.title" = "Log Grey Surfaces";
 "row.plusmode.desc" = "How the Plus features are unlocked. If one does not work, try the other.";
 "row.plusmode.direct" = "Direct hook";
 "row.plusmode.title" = "Unlock Method";

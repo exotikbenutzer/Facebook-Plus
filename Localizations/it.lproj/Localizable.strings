@@ -283,6 +283,8 @@
 "row.nogroups.title" = "Rimuovi i suggerimenti di gruppi";
 "row.nomainstories.desc" = "Nasconde la barra principale delle storie nella parte superiore del feed.";
 "row.nomainstories.title" = "Rimuovi la barra superiore delle storie";
+"row.nomessengerbar.desc" = "Nasconde la barra \"Si apre in Messenger\" sotto i post con foto delle Pagine.";
+"row.nomessengerbar.title" = "Rimuovi barra Messenger";
 "row.nopymk.title" = "Nascondi “Persone che potresti conoscere”";
 "row.norecs.desc" = "Nasconde i post suggeriti dall’algoritmo.";
 "row.norecs.title" = "Rimuovi i consigliati";
@@ -320,14 +322,14 @@
 "row.oled.title" = "Modalità scura OLED";
 "row.oleddividers.desc" = "Mantiene le linee sottili tra i post in modalità OLED. Disattiva per un feed completamente nero.";
 "row.oleddividers.title" = "Mostra separatori dei post";
-"row.oledgreydiag.desc" = "Registra le superfici grandi lasciate grigie da OLED, per le segnalazioni di bug. Solo nelle build diagnostiche.";
-"row.oledgreydiag.title" = "Registra superfici grigie";
 "row.plusmode.desc" = "Metodo di sblocco delle funzioni Plus. Se uno non funziona, prova l'altro.";
 "row.plusmode.direct" = "Hook diretto";
 "row.plusmode.title" = "Metodo di sblocco";
 "row.plusmode.trial" = "Prova";
 "row.reelscinema.desc" = "Nasconde la barra delle schede mentre guardi i Reels e allarga il video nello spazio liberato.";
 "row.reelscinema.title" = "Reels a schermo intero";
+"row.reelshideseekbar.desc" = "Tiene fuori dallo schermo la barra di avanzamento dei Reels e la striscia che la richiama.";
+"row.reelshideseekbar.title" = "Nascondi la barra di avanzamento";
 "row.reelspip.desc" = "Mostra un pulsante Picture in Picture sui Reels, così il video continua in una finestra flottante.";
 "row.reelspip.title" = "Attiva Picture in Picture";
 "row.reset.title" = "Ripristina tutte le impostazioni";

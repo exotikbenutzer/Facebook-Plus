@@ -464,7 +464,6 @@ static BOOL fbpIsBadgeUpdatePush(NSDictionary *userInfo) {
 // the payload, which the narrower initWithSession: hooks miss.
 
 
-#if FBP_DIAG
 
 /// One field of a push row, short enough to sit on a log line.
 static NSString *fbpAnswerFieldValue(id owner, NSString *key) {
@@ -519,9 +518,7 @@ static NSString *fbpDescribeResult(id value) {
 	return line;
 }
 
-#endif
 
-#if FBP_DIAG
 
 // Kept in a group of its own because it is installed only when the selector
 // exists. Logos creates a method it cannot find rather than failing, so a hook
@@ -581,7 +578,6 @@ static NSString *fbpDescribeResult(id value) {
 
 %end  // group FBPClientSyncAnswer
 
-#endif
 
 %group FBPSessionCapture
 
@@ -651,7 +647,6 @@ static NSString *fbpDescribeResult(id value) {
 	FBPDiag(@"notify", @"client sync: hook installed");
 	%init(FBPClientSync);
 
-#if FBP_DIAG
 	// Only where Facebook still declares it: see the group's own comment.
 	SEL request =
 		@selector(FBPushNotifClientSyncGraphQLNetworkRequestWithTrigger:completionHandler:queue:);
@@ -695,7 +690,6 @@ static NSString *fbpDescribeResult(id value) {
 			FBPDiagFail(@"notify", @"%@ (8s after launch)", off);
 		});
 	}
-#endif
 
 	// Both selectors take (NSInteger, NSUInteger, BOOL). Calling one that does
 	// not would corrupt its arguments, so the encoding is compared rather than

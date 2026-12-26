@@ -5,7 +5,14 @@
 
 BOOL createDirectoryIfNotExists(NSString *path) {
 	NSFileManager *fileManager = [NSFileManager defaultManager];
-	if ([fileManager fileExistsAtPath:path]) {
+	// isDirectory, not bare existence: a plain file sitting on the name is not
+	// a container, and the callers promise their result can be opened as one.
+	BOOL isDirectory = NO;
+	if ([fileManager fileExistsAtPath:path isDirectory:&isDirectory]) {
+		if (!isDirectory) {
+			PILog(@"a file, not a directory, is already at path: %@", path);
+			return NO;
+		}
 		PILog(@"directory already exists: %@", path);
 		return YES;
 	}
@@ -54,6 +61,19 @@ BOOL fbpIsAppExtensionProcess(void) {
 	return isExtension;
 }
 
+// Which extension this is, by the point it was built against. A shim is
+// written for ONE of them, and a signing tool that offers to inject "into
+// extensions" puts the dylib in every appex an app has: the share sheet, the
+// widgets, the broadcast uploader. Each then runs a shim meant for another,
+// which at best wastes its launch and at worst ends it.
+BOOL fbpIsExtensionPoint(NSString *identifier) {
+	NSDictionary *extension = NSBundle.mainBundle.infoDictionary[@"NSExtension"];
+	if (![extension isKindOfClass:NSDictionary.class]) {
+		return NO;
+	}
+	return [extension[@"NSExtensionPointIdentifier"] isEqual:identifier];
+}
+
 // Gives a stand-in App-Group container the directories a real one is born
 // with; creating the container and nothing inside it is not enough.
 // Library/Preferences: NSUserDefaults writes a suite beneath it and does not
@@ -61,11 +81,41 @@ BOOL fbpIsAppExtensionProcess(void) {
 // Library/Caches: a real group container has it and code writing there does
 // not create it first, so the language-pack downloader's temporary file fails
 // with -3000, reported as "not enough space" (issue #9).
+// Facebook's mobile config asks whether its directory is there with
+// std::filesystem::__status, which says yes for a file of ANY kind, then opens
+// it with the throwing directory_iterator and catches nothing: a container that
+// exists but will not open is abort() seconds into launch.
+//
+// The container and its mobileconfig directory only, NEVER their contents:
+// Facebook keeps plain files beside the <session>.data directories, and
+// demanding every entry be a directory failed on a healthy container (540d1d2).
+static BOOL fbpDirectoryOpens(NSString *path) {
+	BOOL isDirectory = NO;
+	if (![NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&isDirectory]) {
+		return YES;  // not there yet is fine; Facebook makes it itself.
+	}
+	if (!isDirectory) {
+		PILog(@"'%@' is a file where a directory belongs", path);
+		return NO;
+	}
+	NSError *error = nil;
+	[NSFileManager.defaultManager contentsOfDirectoryAtPath:path error:&error];
+	if (error) {
+		PILog(@"'%@' exists but will not open: %@", path, error);
+		return NO;
+	}
+	return YES;
+}
+
 BOOL prepareGroupContainer(NSURL *container) {
 	if (!container) {
 		return NO;
 	}
 	if (!createDirectoryIfNotExists(container.path)) {
+		return NO;
+	}
+	if (!fbpDirectoryOpens(container.path) ||
+	    !fbpDirectoryOpens([container.path stringByAppendingPathComponent:@"mobileconfig"])) {
 		return NO;
 	}
 
@@ -85,6 +135,36 @@ BOOL prepareDefaultsContainer(NSURL *container) {
 	NSURL *preferences = [[container URLByAppendingPathComponent:@"Library" isDirectory:YES]
 	    URLByAppendingPathComponent:@"Preferences" isDirectory:YES];
 	return createDirectoryIfNotExists(preferences.path);
+}
+
+// Fallback for when the keychain cannot answer, above all a locked device: iOS
+// files an item with no explicit group under the FIRST keychain-access-groups
+// entry, so the entitlement gives the same answer. Then application-identifier.
+NSString *fbpAccessGroupFromEntitlements(void) {
+	LSBundleProxy *bundleProxy = [objc_getClass("LSBundleProxy") bundleProxyForCurrentProcess];
+	NSDictionary *entitlements = bundleProxy.entitlements;
+	if (![entitlements isKindOfClass:NSDictionary.class]) {
+		return nil;
+	}
+
+	id groups = entitlements[@"keychain-access-groups"];
+	if ([groups isKindOfClass:NSArray.class]) {
+		for (id group in (NSArray *)groups) {
+			if (![group isKindOfClass:NSString.class] || ((NSString *)group).length == 0) {
+				continue;
+			}
+			if ([(NSString *)group hasPrefix:@"com.apple."]) {
+				continue;
+			}
+			return (NSString *)group;
+		}
+	}
+
+	id identifier = entitlements[@"application-identifier"];
+	if ([identifier isKindOfClass:NSString.class] && ((NSString *)identifier).length > 0) {
+		return (NSString *)identifier;
+	}
+	return nil;
 }
 
 // Resolved on demand and CACHED ONLY ON SUCCESS. A dispatch_once would cache a

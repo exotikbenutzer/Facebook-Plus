@@ -283,6 +283,8 @@
 "row.nogroups.title" = "移除推薦社團";
 "row.nomainstories.desc" = "隱藏動態消息最頂端的限時動態列。";
 "row.nomainstories.title" = "移除頂端限時動態列";
+"row.nomessengerbar.desc" = "隱藏粉絲專頁相片貼文下方的「在 Messenger 中開啟」列。";
+"row.nomessengerbar.title" = "移除 Messenger 列";
 "row.nopymk.title" = "移除「你可能認識的人」";
 "row.norecs.desc" = "隱藏演算法推薦的貼文。";
 "row.norecs.title" = "移除推薦貼文";
@@ -320,14 +322,14 @@
 "row.oled.title" = "OLED 純黑深色模式";
 "row.oleddividers.desc" = "在 OLED 模式下保留貼文之間的淺色分隔線。關閉則整個動態消息全黑。";
 "row.oleddividers.title" = "顯示貼文分隔線";
-"row.oledgreydiag.desc" = "記錄 OLED 未變黑的大塊灰色區域，供提交錯誤報告使用。僅限診斷版本。";
-"row.oledgreydiag.title" = "記錄灰色區域";
 "row.plusmode.desc" = "Plus 功能的解鎖方式。若其中一種無效，請嘗試另一種。";
 "row.plusmode.direct" = "直接掛鉤";
 "row.plusmode.title" = "解鎖方式";
 "row.plusmode.trial" = "試用";
 "row.reelscinema.desc" = "觀看 Reels 時隱藏標籤列，並把影片放大填進空出來的位置。";
 "row.reelscinema.title" = "全螢幕 Reels";
+"row.reelshideseekbar.desc" = "讓 Reels 的進度條不再出現，連同讓它回來的觸控條一起隱藏。";
+"row.reelshideseekbar.title" = "隱藏進度條";
 "row.reelspip.desc" = "在 Reels 上顯示子母畫面按鈕，讓影片在浮動視窗裡繼續播放。";
 "row.reelspip.title" = "開啟子母畫面";
 "row.reset.title" = "重設所有設定";

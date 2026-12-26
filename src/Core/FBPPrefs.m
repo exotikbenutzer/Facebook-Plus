@@ -53,6 +53,7 @@ static NSString *const kSuiteName = @"com.shajon.fbplus";
         FBPKeyNoWatchHistory   : @YES,
         FBPKeyNoCommentProductBanner : @YES,
         FBPKeyNoCommentEmojiBar : @YES,
+        FBPKeyNoMessengerBar   : @YES,
         FBPKeyAllComments      : @YES,
         FBPKeyNoReelsRecommended : @YES,
         FBPKeyNoReelsSearchBar : @YES,
@@ -68,6 +69,7 @@ static NSString *const kSuiteName = @"com.shajon.fbplus";
         FBPKeyDownloadQualityPicker : @YES,
         FBPKeyReelsHideOverlay : @YES,
         FBPKeyReelsPiPEnabled  : @NO,
+        FBPKeyReelsHideSeekBar : @YES,
         FBPKeyReelsCinema      : @NO,
         FBPKeyAnonymousStories : @YES,
         FBPKeyNoAutoNext       : @YES,
@@ -97,12 +99,11 @@ static NSString *const kSuiteName = @"com.shajon.fbplus";
         // The diagnostic log is kept across launches by default; everything the
         // tweak does is captured into it, so there are no per-feature log toggles.
         FBPKeyLogsKeep         : @YES,
-        FBPKeyOLEDGreyDiag     : @NO,
         FBPKeyKeychainRebind   : @YES,
         FBPKeyNotifClientSync  : @YES,
         FBPKeyNotifFlatList    : @YES,
         FBPKeyNotifNewestFirst : @YES,
-        FBPKeyLogFeedUnits     : @YES,
+        FBPKeyLogFeedUnits     : @NO,
         FBPKeyLogKeychain      : @YES,
         FBPKeyNotifyUpdates    : @YES,
         // On at the owner's choice, cost accepted: sweeping on every launch

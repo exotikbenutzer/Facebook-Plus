@@ -283,6 +283,8 @@
 "row.nogroups.title" = "Gruppenvorschläge entfernen";
 "row.nomainstories.desc" = "Blendet die Haupt-Story-Leiste ganz oben im Feed aus.";
 "row.nomainstories.title" = "Oberen Story-Bereich entfernen";
+"row.nomessengerbar.desc" = "Blendet die Leiste „Wird in Messenger geöffnet“ unter Fotobeiträgen von Seiten aus.";
+"row.nomessengerbar.title" = "Messenger-Leiste entfernen";
 "row.nopymk.title" = "„Personen, die du vielleicht kennst“ entfernen";
 "row.norecs.desc" = "Blendet algorithmisch vorgeschlagene Beiträge aus.";
 "row.norecs.title" = "Empfehlungen entfernen";
@@ -320,14 +322,14 @@
 "row.oled.title" = "OLED-Dunkelmodus";
 "row.oleddividers.desc" = "Behält die feinen Linien zwischen Beiträgen im OLED-Modus. Aus für einen komplett schwarzen Feed.";
 "row.oleddividers.title" = "Beitragstrennlinien anzeigen";
-"row.oledgreydiag.desc" = "Protokolliert große Flächen, die OLED grau gelassen hat, für Fehlerberichte. Nur in Diagnose-Builds.";
-"row.oledgreydiag.title" = "Graue Flächen protokollieren";
 "row.plusmode.desc" = "Art der Plus-Freischaltung. Wenn eine Methode nicht funktioniert, versuche die andere.";
 "row.plusmode.direct" = "Direkter Hook";
 "row.plusmode.title" = "Freischaltmethode";
 "row.plusmode.trial" = "Test";
 "row.reelscinema.desc" = "Blendet die Tab-Leiste beim Ansehen von Reels aus und vergrößert das Video in den frei gewordenen Platz.";
 "row.reelscinema.title" = "Reels im Vollbild";
+"row.reelshideseekbar.desc" = "Hält die Fortschrittsleiste in Reels aus dem Bild, samt dem Streifen, der sie zurückholt.";
+"row.reelshideseekbar.title" = "Fortschrittsleiste ausblenden";
 "row.reelspip.desc" = "Zeigt bei Reels eine Bild-im-Bild-Taste, damit das Video in einem schwebenden Fenster weiterläuft.";
 "row.reelspip.title" = "Bild im Bild aktivieren";
 "row.reset.title" = "Alle Einstellungen zurücksetzen";

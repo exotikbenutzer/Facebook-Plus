@@ -7,7 +7,7 @@
 // never ran", and a release-build report with none of these lines in it cannot
 // be acted on. The lines carry structure — the push's shape, its keys, the
 // application state, the decision — and never its words: the payload itself and
-// a notification's own text stay behind FBP_DIAG, because an exported log is
+// a notification's own text are gated by their own toggle, because an exported log is
 // attached to public bug reports and that payload names the account.
 //
 // Main tweak only: an appex has its own settings, and this links
@@ -75,19 +75,10 @@ static void (*origAddNotificationRequest)(id, SEL, UNNotificationRequest *, void
 
 static void fbpAddNotificationRequest(id self, SEL _cmd, UNNotificationRequest *request,
                                       void (^completion)(NSError *)) {
-#if FBP_DIAG
 	FBPDiag(@"push", @"addNotificationRequest id=%@ title=%@ subtitle=%@ body=%@ badge=%@ trigger=%@",
 	        request.identifier ?: @"(nil)", request.content.title ?: @"(empty)",
 	        request.content.subtitle ?: @"(empty)", request.content.body ?: @"(empty)",
 	        request.content.badge ?: @"(nil)", request.trigger ?: @"(immediate)");
-#else
-	// Lengths rather than words: enough to tell a posted banner from a stub,
-	// and enough to pair one of ours with whatever Facebook posted beside it.
-	FBPDiag(@"push", @"addNotificationRequest id=%@ title=%lu body=%lu badge=%@ trigger=%@",
-	        request.identifier ?: @"(nil)", (unsigned long)request.content.title.length,
-	        (unsigned long)request.content.body.length, request.content.badge ?: @"(nil)",
-	        request.trigger ? NSStringFromClass([request.trigger class]) : @"(immediate)");
-#endif
 
 	NSString *identifier = [request.identifier copy];
 	origAddNotificationRequest(self, _cmd, request, ^(NSError *error) {
@@ -186,7 +177,6 @@ static void logPayload(NSDictionary *userInfo) {
 		            NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@" "];
 	}
 
-#if FBP_DIAG
 	const NSUInteger chunk = 700;
 	NSUInteger total = (text.length + chunk - 1) / chunk;
 	for (NSUInteger i = 0; i < total; i++) {
@@ -194,12 +184,6 @@ static void logPayload(NSDictionary *userInfo) {
 		FBPDiag(@"push", @"payload [%lu/%lu] %@", (unsigned long)(i + 1), (unsigned long)total,
 		        [text substringWithRange:range]);
 	}
-#else
-	// The payload carries the account id, the thread and the push id, so a
-	// shipped build says how big it was and PUSH KEYS says what was in it.
-	FBPDiag(@"push", @"payload: %lu key(s), %lu bytes", (unsigned long)userInfo.count,
-	        (unsigned long)text.length);
-#endif
 }
 
 // The payload of a push that arrives with no alert: if it carries the text

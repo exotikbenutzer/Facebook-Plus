@@ -7,8 +7,8 @@
 #
 # Options:
 #   --all / --rootless / --rootfull   scheme(s) to build (default --all)
-#   --debug                           build with FBP_DIAG=1 (the [FBPDIAG] trace)
-#                                     and inject the on-device inspector into the IPA
+#   --debug                           ship the on-device inspector in the IPA;
+#                                     every package name gains -Debug
 #   --ipa                             inject the rootless .deb into the Facebook IPA
 #   --no-ipa                          build the .deb package(s) only, no injection
 #   --install                         sign + install over USB; given ALONE it skips
@@ -107,9 +107,6 @@ class Paths:
         self.logo_dir = self.root / "resources" / "logo"
         self.certificates = self.root / "test" / "certificates"
         self.safari_ext = self.root / "OpenInFacebookSafariExtension"
-        self.bridge_dir = self.root / "FBPNotifyBridge" / "src"
-        self.bridge_built = self.bridge_dir / ".theos" / "obj" / "FBPNotifyBridge.dylib"
-        self.bridge_dylib = self.packages / "FBPNotifyBridge.dylib"
 
     def theos(self):
         return os.environ.get("THEOS") or str(Path.home() / "theos")
@@ -117,11 +114,6 @@ class Paths:
     def make_env(self, debug=False):
         env = dict(os.environ)
         env["THEOS"] = self.theos()
-        if debug:
-            # The Makefile's own diagnostic switch. Theos has no version-suffix
-            # knob, so the artifacts are renamed on this side instead: see
-            # build_suffix().
-            env["FBP_DIAG"] = "1"
         return env
 
 
@@ -381,16 +373,32 @@ class SafariExtensions:
         return plugins
 
 
-class NSEBridge:
-    # Builds FBPNotifyBridge.dylib and injects it into the IPA's notification
-    # service extension. The bridge applies the main app's container/keychain
-    # redirects inside the appex, so a re-signed build can still resolve the
-    # logged-in session and render real notification text.
-    APPEX_REL = "Payload/Facebook.app/PlugIns/NotificationServiceExtension.appex"
+class ExtensionBridge:
+    # Builds one slim sideload shim and injects it into the ONE app extension
+    # it was written for. There are two, and neither is a general-purpose
+    # payload for every appex:
+    #   FBPNotifyBridge -> NotificationServiceExtension.appex, so a re-signed
+    #                      build resolves the session and renders real
+    #                      notification text;
+    #   FBPShareBridge  -> ShareExtension.appex, so the share sheet does not
+    #                      abort the moment Facebook is picked in it.
+    # An extension that is handed a shim it does not need pays for it: a shim
+    # linking CydiaSubstrate, which no sideloaded device has, makes dyld kill
+    # the extension at launch.
+    BUNDLE_REL = "Payload/Facebook.app/PlugIns"
 
-    def __init__(self, paths, debug):
+    def __init__(self, paths, debug, name, appex, label, info_plist=None):
         self.paths = paths
         self.debug = debug
+        self.name = name                                    # FBPNotifyBridge
+        self.appex_rel = self.BUNDLE_REL + "/" + appex + ".appex"
+        self.exe_name = appex
+        self.label = label
+        # Keys to set in the extension's own Info.plist, in the same pass.
+        self.info_plist = info_plist or {}
+        self.src_dir = paths.root / name / "src"
+        self.built = self.src_dir / ".theos" / "obj" / (name + ".dylib")
+        self.dylib = paths.packages / (name + ".dylib")
 
     def build(self):
         # Returns the built dylib path, or None (every failure is a warning: an
@@ -398,26 +406,26 @@ class NSEBridge:
         # The dylib is deliberately not a Makefile target of the tweak, so cyan
         # cannot also inject it into the main binary.
         env = self.paths.make_env(self.debug)
-        for stale in (self.paths.bridge_built, self.paths.bridge_dylib):
+        for stale in (self.built, self.dylib):
             if stale.exists():
                 stale.unlink()
         result = None
         try:
-            r = subprocess.run(["make", "-C", str(self.paths.bridge_dir), "FINALPACKAGE=1"],
+            r = subprocess.run(["make", "-C", str(self.src_dir), "FINALPACKAGE=1"],
                                cwd=str(self.paths.root), env=env, stdout=subprocess.DEVNULL, check=False)
             if r.returncode != 0:
-                Log.warn("the NSE session bridge failed to build — continuing without it.")
-            elif not self.paths.bridge_built.is_file():
-                Log.warn("the NSE session bridge built no dylib — continuing without it.")
+                Log.warn("the " + self.label + " failed to build — continuing without it.")
+            elif not self.built.is_file():
+                Log.warn("the " + self.label + " built no dylib — continuing without it.")
             else:
-                shutil.copy2(self.paths.bridge_built, self.paths.bridge_dylib)
-                Log.info("NSE session bridge: " + str(self.paths.bridge_dylib))
-                result = self.paths.bridge_dylib
+                shutil.copy2(self.built, self.dylib)
+                Log.info(self.label + ": " + str(self.dylib))
+                result = self.dylib
         finally:
             # theos mirrors the shared-source relative paths into stamp dirs under
-            # FBPNotifyBridge/src/src/; they hold only empty markers. Remove them
-            # to keep the tree clean (theos recreates them on the next build).
-            shutil.rmtree(self.paths.bridge_dir / "src", ignore_errors=True)
+            # <name>/src/src/; they hold only empty markers. Remove them to keep
+            # the tree clean (theos recreates them on the next build).
+            shutil.rmtree(self.src_dir / "src", ignore_errors=True)
         return result
 
     @staticmethod
@@ -446,60 +454,116 @@ class NSEBridge:
         tool = Path(pkg) / "tools" / platform.system() / platform.machine() / "insert_dylib"
         return str(tool) if tool.is_file() and os.access(str(tool), os.X_OK) else None
 
-    def inject(self, ipa_path, dylib):
-        if not dylib or not Path(dylib).is_file():
-            Log.warn(str(dylib) + " not built — IPA ships without the NSE session bridge.")
+    @staticmethod
+    def _point_substrate_at_the_bundle(dylib):
+        # theos links a logos build against CydiaSubstrate by ABSOLUTE path,
+        # and a sideloaded device has no /Library/Frameworks. cyan rewrites that
+        # to @rpath for the tweaks IT injects, which is why the main binary is
+        # fine; a dylib added afterwards with insert_dylib never passes through
+        # cyan at all. Every appex already carries @executable_path/../../
+        # Frameworks, where cyan puts the framework, so @rpath resolves there.
+        # Left absolute, dyld kills the extension before a line of the shim runs.
+        tool = shutil.which("install_name_tool")
+        if not tool:
+            Log.warn("install_name_tool not found — " + dylib.name + " keeps its absolute paths.")
+            return
+        subprocess.run([tool, "-change", "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
+                        "@rpath/CydiaSubstrate.framework/CydiaSubstrate", str(dylib)],
+                       stderr=subprocess.DEVNULL, check=False)
+        linked = subprocess.run(["otool", "-L", str(dylib)],
+                                capture_output=True, text=True, check=False).stdout
+        stranded = sorted({line.split()[0] for line in linked.splitlines()
+                           if line.startswith("\t/Library/")})
+        if stranded:
+            Log.warn(dylib.name + " still needs " + ", ".join(stranded)
+                     + " — that extension will not launch on a sideloaded device.")
+
+    def _inject_into(self, work, ldid, tool):
+        # Returns True when this bridge's appex took the dylib.
+        appex = work / self.appex_rel
+        exe = appex / self.exe_name
+        if not exe.is_file():
+            Log.warn(self.appex_rel + "/" + self.exe_name + " not in the IPA — skipping the "
+                     + self.label + ".")
+            return False
+
+        # Capture the appex's original entitlements before insert_dylib strips
+        # the signature; preserving them is what keeps the extension working
+        # under TrollStore. Kept outside Payload/ so it cannot be zipped in.
+        ents = work / (self.name + ".entitlements")
+        try:
+            with open(ents, "wb") as fh:
+                subprocess.run([ldid, "-e", str(exe)], stdout=fh, stderr=subprocess.DEVNULL, check=False)
+        except OSError:
+            pass
+
+        self._patch_info_plist(appex)
+        shutil.copy2(self.dylib, appex / (self.name + ".dylib"))
+        self._point_substrate_at_the_bundle(appex / (self.name + ".dylib"))
+        subprocess.run([tool, "--weak", "--inplace", "--all-yes",
+                        "@executable_path/" + self.name + ".dylib", str(exe)],
+                       stdout=subprocess.DEVNULL, check=True)
+
+        # Match cyan's -s treatment: fakesign the added dylib and the rewritten
+        # appex binary, re-applying the captured entitlements where present.
+        subprocess.run([ldid, "-S", str(appex / (self.name + ".dylib"))], check=True)
+        if ents.is_file() and ents.stat().st_size > 0:
+            subprocess.run([ldid, "-S" + str(ents), str(exe)], check=True)
+        else:
+            subprocess.run([ldid, "-S", str(exe)], check=True)
+        if ents.is_file():
+            ents.unlink()
+        Log.info(self.label + " injected into " + self.exe_name + ".appex.")
+        return True
+
+    def _patch_info_plist(self, appex):
+        if not self.info_plist:
+            return
+        path = appex / "Info.plist"
+        try:
+            with open(path, "rb") as fh:
+                info = plistlib.load(fh)
+        except (OSError, plistlib.InvalidFileException):
+            Log.warn(self.exe_name + ".appex has no readable Info.plist — keys left as they are.")
+            return
+        changed = {key: value for key, value in self.info_plist.items() if info.get(key) != value}
+        if not changed:
+            return
+        info.update(changed)
+        with open(path, "wb") as fh:
+            plistlib.dump(info, fh)
+        Log.info(self.exe_name + ".appex Info.plist: "
+                 + ", ".join(k + " = " + str(v) for k, v in sorted(changed.items())))
+
+    @classmethod
+    def inject_all(cls, ipa_path, bridges):
+        # One unzip and one zip for every bridge: the IPA is ~250 MB, so a pass
+        # per dylib is minutes of nothing.
+        bridges = [b for b in bridges if b.dylib.is_file()]
+        if not bridges:
             return
         ldid = shutil.which("ldid")
         if not ldid:
-            Log.warn("ldid not found — IPA ships without the NSE session bridge.")
+            Log.warn("ldid not found — IPA ships without the extension bridges.")
             return
-        tool = self._insert_dylib_tool()
+        tool = cls._insert_dylib_tool()
         if not tool:
-            Log.warn("cyan's bundled insert_dylib not found — IPA ships without the NSE session bridge.")
+            Log.warn("cyan's bundled insert_dylib not found — IPA ships without the extension bridges.")
             return
 
         ipa_abs = Path(ipa_path).resolve()
         work = Path(tempfile.mkdtemp())
         new_ipa = Path(str(work) + ".ipa")
         try:
-            Log.info("Injecting the NSE session bridge into " + str(ipa_path))
+            Log.info("Injecting the extension bridges into " + str(ipa_path))
             subprocess.run(["unzip", "-q", str(ipa_abs), "-d", str(work)], check=True)
-            appex = work / self.APPEX_REL
-            exe = appex / "NotificationServiceExtension"
-            if not exe.is_file():
-                Log.warn(self.APPEX_REL + "/NotificationServiceExtension not in the IPA — skipping the bridge.")
+            # A list, not a generator: any() would stop at the first bridge.
+            done = [bridge._inject_into(work, ldid, tool) for bridge in bridges]
+            if not any(done):
                 return
-
-            # Capture the appex's original entitlements before insert_dylib strips
-            # the signature; preserving them is what keeps the extension working
-            # under TrollStore.
-            ents = work / "nse.entitlements"
-            try:
-                with open(ents, "wb") as fh:
-                    subprocess.run([ldid, "-e", str(exe)], stdout=fh, stderr=subprocess.DEVNULL, check=False)
-            except OSError:
-                pass
-
-            shutil.copy2(dylib, appex / "FBPNotifyBridge.dylib")
-            subprocess.run([tool, "--weak", "--inplace", "--all-yes",
-                            "@executable_path/FBPNotifyBridge.dylib", str(exe)],
-                           stdout=subprocess.DEVNULL, check=True)
-
-            # Match cyan's -s treatment: fakesign the added dylib and the rewritten
-            # appex binary, re-applying the captured entitlements where present.
-            subprocess.run([ldid, "-S", str(appex / "FBPNotifyBridge.dylib")], check=True)
-            if ents.is_file() and ents.stat().st_size > 0:
-                subprocess.run([ldid, "-S" + str(ents), str(exe)], check=True)
-            else:
-                subprocess.run([ldid, "-S", str(exe)], check=True)
-            if ents.is_file():
-                ents.unlink()
-
             # -y keeps symlinks as symlinks; the app bundle contains some.
             subprocess.run(["zip", "-qry", str(new_ipa), "Payload"], cwd=str(work), check=True)
             shutil.move(str(new_ipa), str(ipa_abs))
-            Log.info("NSE session bridge injected (@executable_path/FBPNotifyBridge.dylib).")
         finally:
             shutil.rmtree(work, ignore_errors=True)
             if new_ipa.exists():
@@ -690,8 +754,19 @@ class IpaInjector:
 
         plugins = SafariExtensions(self.paths, self.debug).build_all()
 
-        nse_enabled = (os.environ.get("NSE_BRIDGE") or "1") != "0"
-        bridge = NSEBridge(self.paths, self.debug).build() if nse_enabled else None
+        # One shim per extension that needs one; see ExtensionBridge.
+        bridges = []
+        if (os.environ.get("NSE_BRIDGE") or "1") != "0":
+            for name, appex, label in (
+                    ("FBPNotifyBridge", "NotificationServiceExtension", "notification session bridge"),
+                    ("FBPShareBridge", "ShareExtension", "share extension bridge")):
+                # Facebook pins the share extension to light mode in its own
+                # Info.plist, which UIKit applies process-wide before any code
+                # of ours runs; "Automatic" hands it back to the system.
+                keys = {"UIUserInterfaceStyle": "Automatic"} if appex == "ShareExtension" else None
+                shim = ExtensionBridge(self.paths, self.debug, name, appex, label, keys)
+                if shim.build():
+                    bridges.append(shim)
 
         bundle_id = os.environ.get("BUNDLE_ID")
 
@@ -731,10 +806,10 @@ class IpaInjector:
             if icon_merge and os.path.exists(icon_merge):
                 os.remove(icon_merge)
 
-        if nse_enabled:
-            NSEBridge(self.paths, self.debug).inject(ipa_out, bridge)
+        if bridges:
+            ExtensionBridge.inject_all(ipa_out, bridges)
         else:
-            Log.info("NSE_BRIDGE=0 — skipped the notification-service bridge.")
+            Log.info("No extension bridge was built — the IPA ships without one.")
 
         Log.info("Done. Injected IPA: " + str(ipa_out))
         return ipa_out
@@ -843,8 +918,8 @@ class Signer:
         if out.exists():
             out.unlink()
 
-        # The IPA already carries the NSE session bridge, injected once at build
-        # time (NSEBridge.inject). Signing only re-signs it — it never re-injects,
+        # The IPA already carries the extension bridges, injected once at build
+        # time (ExtensionBridge). Signing only re-signs it — it never re-injects,
         # so install is install. (drop_nse above removes the appex entirely for a
         # certificate without the App Group entitlement.)
         Log.section()
@@ -1187,7 +1262,7 @@ class FacebookPlus:
         print("                relative paths, arm64e arch)")
         print("  --trollfools  Build the TrollFools zip only (dylib + bundle)")
         print("  --all         Build every variant: rootless, rootfull, roothide and TrollFools (default)")
-        print("  --debug       Build with FBP_DIAG=1 (the [FBPDIAG] os_log trace); v" + version + ", names unchanged\n                The IPA also carries the on-device inspector, kept in test/ at\n                whatever its latest release names. FLEX_DEB=<path> pins one.")
+        print("  --debug       Ship the on-device inspector in the IPA. Every package name\n                gains -Debug (Facebook-Plus-v" + version + "-rootless-Debug.deb), so a\n                build carrying it cannot go out as a release by mistake; the two\n                bridge dylibs keep their plain names, since each appex loads its\n                own by name. The inspector is kept in test/ at whatever its latest\n                release names. FLEX_DEB=<path> pins one. The [FBPDIAG] trace is in\n                every build now, switched on the settings page's Logs screen.")
         print("  --ipa         Inject the rootless .deb into test/com.facebook.Facebook.ipa with cyan")
         print("  --no-ipa      Build the .deb package(s) only (skip IPA injection)")
         print("  --install     Sign + install over USB (devicectl, then ideviceinstaller).")
@@ -1214,7 +1289,7 @@ class FacebookPlus:
         Log.blank()
         print("Environment variables:")
         print("  BUNDLE_ID            Override CFBundleIdentifier for the injected IPA")
-        print("  NSE_BRIDGE           Set 0 to build the IPA without the NSE session bridge")
+        print("  NSE_BRIDGE           Set 0 to build the IPA without the extension bridges")
         print("  FBP_CERT_PASSWORD    Password for the signing .p12 (else test/certificate/password.txt, default '1')")
         print("  SSH_HOST             Default device IP for --ssh (same as --host)")
         print("  SSH_KEY              Default SSH private key for --ssh (same as --key)")

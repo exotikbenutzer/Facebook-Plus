@@ -31,10 +31,15 @@ static NSString *FBPLogStamp(void) {
 
 static BOOL FBPTraceIsExtension(void);
 
-// The one place the line format lives. Extension lines carry an extra [NSE]
-// marker, because the app and the extension append to one shared file.
+// The one place the line format lives. An extension's lines name the
+// extension, because the app and its extensions append to one shared file.
 static NSString *FBPLogFormatLine(BOOL ok, NSString *_Nullable tag, NSString *message) {
-    NSString *process = FBPTraceIsExtension() ? @"[NSE] " : @"";
+    NSString *process = @"";
+    if (FBPTraceIsExtension()) {
+        NSString *bundle = NSBundle.mainBundle.bundleIdentifier ?: @"";
+        NSString *last = [bundle componentsSeparatedByString:@"."].lastObject;
+        process = [NSString stringWithFormat:@"[%@] ", last.length ? last : @"extension"];
+    }
     if (tag.length) {
         return [NSString stringWithFormat:@"[%@] [%@] %@[%@] %@",
                                           FBPLogStamp(), ok ? @"+" : @"-", process, tag, message];

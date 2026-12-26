@@ -35,16 +35,10 @@ static BOOL gOLEDEnabled = NO;
 /// black, off blacks the hairlines out too.
 static BOOL gOLEDDividers = YES;
 
-#if FBP_DIAG
-static void FBPGreyDiagSwitch(BOOL on);
-#endif
 
 static void FBPRefreshOLED(void) {
     gOLEDEnabled = FBPEnabled(FBPKeyOLED);
     gOLEDDividers = FBPEnabled(FBPKeyOLEDDividers);
-#if FBP_DIAG
-    FBPGreyDiagSwitch(FBPEnabled(FBPKeyOLEDGreyDiag));
-#endif
 }
 
 /// Facebook ships over six thousand names beginning FBP, views among them, so a
@@ -135,17 +129,33 @@ static BOOL FBPSystemIsDark(void) {
     return NO;
 }
 
-/// Is OLED engaged right now? One answer for the whole process, keyed on the
-/// system appearance rather than a view's trait: views detached from a window
+/// The appearance Facebook has settled on, which is not always the phone's.
+/// Its own Dark Mode setting pins the windows, so with the setting off on a
+/// dark phone the app draws light while iOS says dark. Keying OLED on iOS then
+/// paints the feed black under a light header and tab bar.
+///
+/// The key window's trait is the one answer that folds in whatever Facebook
+/// pinned. Still one answer for the whole process: views detached from a window
 /// keep their last traits and the hierarchy is not of one mind during a switch,
-/// so asking per view gives a screen part light and part black. Whether a
-/// particular surface is drawn light is a separate question, in FBPApplyView.
+/// so asking per view gives a screen part light and part black. iOS answers
+/// only before there is a window to ask.
+static BOOL FBPAppIsDark(void) {
+    if (@available(iOS 13.0, *)) {
+        UIUserInterfaceStyle style =
+            FBPAppKeyWindow().traitCollection.userInterfaceStyle;
+        if (style != UIUserInterfaceStyleUnspecified) {
+            return style == UIUserInterfaceStyleDark;
+        }
+    }
+    return FBPSystemIsDark();
+}
+
 static BOOL FBPOLEDActiveFor(__unused UIView *view) {
-    return gOLEDEnabled && FBPSystemIsDark();
+    return gOLEDEnabled && FBPAppIsDark();
 }
 
 static BOOL FBPOLEDActive(void) {
-    return gOLEDEnabled && FBPSystemIsDark();
+    return gOLEDEnabled && FBPAppIsDark();
 }
 
 /// Defined below, beside the relayout it drives.
@@ -786,145 +796,6 @@ static void FBPApplyHeaderTree(UIView *view, int depth, BOOL active) {
 
 static BOOL FBPCGIsPureBlack(CGColorRef cg);
 
-#pragma mark - Why-still-grey diagnostic
-
-#if FBP_DIAG
-// Main thread only: layoutSubviews and the settings notification.
-static BOOL gFBPGreyDiag = NO;
-static NSMutableSet<NSString *> *gFBPGreySeen;
-static NSUInteger gFBPGreyLines;
-static const NSUInteger kFBPGreyMaxLines = 80;
-static const CGFloat kFBPGreyMinW = 150, kFBPGreyMinH = 100;
-
-static void FBPGreyDiagSwitch(BOOL on) {
-    if (on == gFBPGreyDiag) return;
-    gFBPGreyDiag = on;
-    if (!on) {
-        FBPDiag(@"oledgrey", @"stop lines=%lu", (unsigned long)gFBPGreyLines);
-        gFBPGreySeen = nil;
-        return;
-    }
-    gFBPGreySeen = [NSMutableSet set];
-    gFBPGreyLines = 0;
-    FBPDiag(@"oledgrey",
-            @"start luma<%.2f chroma<%.2f alpha>=0.20 gate>=%.0fx%.0f cap=%lu",
-            kFBPBgMaxLuma, kFBPBgMaxChroma, kFBPGreyMinW, kFBPGreyMinH,
-            (unsigned long)kFBPGreyMaxLines);
-}
-
-static BOOL FBPGreySRGB(CGColorRef cg, CGFloat out[4]) {
-    if (!cg) return NO;
-    static CGColorSpaceRef srgb;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB); });
-    CGColorRef c = CGColorCreateCopyByMatchingToColorSpace(
-        srgb, kCGRenderingIntentDefault, cg, NULL);
-    if (!c) return NO;
-    BOOL ok = CGColorGetNumberOfComponents(c) == 4;
-    if (ok) memcpy(out, CGColorGetComponents(c), 4 * sizeof(CGFloat));
-    CGColorRelease(c);
-    return ok;
-}
-
-static NSString *FBPGreyText(CGColorRef cg) {
-    CGFloat c[4];
-    if (!cg) return @"nil";
-    if (!FBPGreySRGB(cg, c)) return @"?";
-    return [NSString stringWithFormat:@"%.3f,%.3f,%.3f,%.2f", c[0], c[1], c[2], c[3]];
-}
-
-/// Visible and not already black.
-static BOOL FBPGreyPaints(CGColorRef cg) {
-    CGFloat c[4];
-    return FBPGreySRGB(cg, c) && c[3] >= 0.2 && MAX(c[0], MAX(c[1], c[2])) >= 0.02;
-}
-
-/// Sublayers that paint on their own, not a subview's backing layer.
-static NSUInteger FBPGreyPaintingSublayers(CALayer *layer, NSUInteger *total) {
-    NSUInteger n = 0, seen = 0;
-    *total = layer.sublayers.count;
-    for (CALayer *sub in layer.sublayers) {
-        if (++seen > 16) break;
-        if ([sub.delegate isKindOfClass:UIView.class]) continue;
-        BOOL paints = FBPGreyPaints(sub.backgroundColor);
-        if (!paints && [sub isKindOfClass:CAShapeLayer.class]) {
-            paints = FBPGreyPaints(((CAShapeLayer *)sub).fillColor);
-        }
-        if (!paints && [sub isKindOfClass:CAGradientLayer.class]) {
-            paints = ((CAGradientLayer *)sub).colors.count > 0;
-        }
-        if (paints) n++;
-    }
-    return n;
-}
-
-static NSString *FBPGreyNearestVC(UIView *view) {
-    UIResponder *r = view;
-    for (int i = 0; r && i < 64; i++, r = r.nextResponder) {
-        if ([r isKindOfClass:UIViewController.class]) return NSStringFromClass(r.class);
-    }
-    return @"-";
-}
-
-/// One line per surface OLED looked at and left grey.
-static void FBPGreyReport(UIView *view, BOOL light) {
-    if (!gFBPGreySeen || gFBPGreyLines >= kFBPGreyMaxLines) return;
-    UIWindow *window = view.window;
-    CGRect box = view.bounds;
-    if (!window || box.size.width < kFBPGreyMinW || box.size.height < kFBPGreyMinH) return;
-
-    UIColor *bg = view.backgroundColor;
-    CGColorRef layerCG = view.layer.backgroundColor;
-    if (!light) {
-        BOOL wouldDarken = bg ? (!FBPIsOurPaint(bg) && FBPColorIsDark(FBPResolve(bg)))
-                              : FBPCGColorIsDark(layerCG);
-        if (wouldDarken) return;
-    }
-
-    UIColor *own = bg;
-    if (bg) {
-        @try {
-            own = [bg resolvedColorWithTraitCollection:view.traitCollection] ?: bg;
-        } @catch (__unused NSException *e) {}
-    }
-    NSString *liveText = FBPGreyText(own.CGColor);
-    BOOL ownPaints = FBPGreyPaints(own.CGColor);
-    NSUInteger subTotal = 0;
-    NSUInteger subPaint = FBPGreyPaintingSublayers(view.layer, &subTotal);
-    if (!ownPaints && !FBPGreyPaints(layerCG) && subPaint == 0) return;
-
-    NSString *cls = NSStringFromClass(view.class);
-    NSString *vc = FBPGreyNearestVC(view);
-    NSString *key = [NSString stringWithFormat:@"%@|%@", cls, vc];
-    if ([gFBPGreySeen containsObject:key]) return;
-    [gFBPGreySeen addObject:key];
-    gFBPGreyLines++;
-
-    UIColor *tested = bg ? FBPResolve(bg) : (layerCG ? [UIColor colorWithCGColor:layerCG] : nil);
-    NSString *darkText = FBPGreyText(tested.CGColor);
-    CGFloat r = 0, g = 0, b = 0, a = 0, luma = -1, chroma = -1;
-    if ([tested getRed:&r green:&g blue:&b alpha:&a]) {
-        luma = 0.299 * r + 0.587 * g + 0.114 * b;
-        chroma = MAX(r, MAX(g, b)) - MIN(r, MIN(g, b));
-    } else if ([tested getWhite:&r alpha:&a]) {
-        luma = r;
-        chroma = 0;
-    }
-
-    CGRect f = [view convertRect:box toView:window];
-    FBPDiag(@"oledgrey",
-            @"view why=%s cls=%@ vc=%@ frame=%.0f,%.0f,%.0f,%.0f src=%s "
-            @"bgLive=%@ bgDark=%@ layer=%@ luma=%.3f chroma=%.3f alpha=%.2f "
-            @"paintSub=%lu/%lu light=%d ovr=%ld ours=%d colorCls=%@ n=%lu",
-            light ? "light" : "notdark", cls, vc, f.origin.x, f.origin.y,
-            f.size.width, f.size.height, bg ? "view" : (layerCG ? "layer" : "none"),
-            liveText, darkText, FBPGreyText(layerCG), luma, chroma, a,
-            (unsigned long)subPaint, (unsigned long)subTotal, FBPViewIsLight(view),
-            (long)view.overrideUserInterfaceStyle, FBPIsOurPaint(bg),
-            bg ? NSStringFromClass(bg.class) : @"nil", (unsigned long)gFBPGreyLines);
-}
-#endif
-
 /// A hairline outline in near-white at a low alpha draws a grey rectangle on
 /// black. Nothing else in this file reads borderColor.
 static void FBPSaveBorder(CALayer *layer) {
@@ -1094,11 +965,9 @@ static BOOL FBPImageViewIsDarkCard(UIImageView *view) {
                                                  blue:b / 255.0 alpha:1.0];
                 dark = FBPColorIsDark(adds) && !FBPCGIsPureBlack(adds.CGColor);
             }
-#if FBP_DIAG
             FBPDiag(@"oled", @"card %@ in %@ caps=%.0f adds=%.0f,%.0f,%.0f a=%.0f -> %@",
                     NSStringFromCGSize(image.size), NSStringFromCGSize(view.bounds.size),
                     caps.left, r, g, b, a, dark ? @"BLACKENED" : @"left alone");
-#endif
         }
         CGColorSpaceRelease(space);
     }
@@ -1180,9 +1049,6 @@ static void FBPApplyView(UIView *view, BOOL active) {
             FBPApplySublayers(view.layer, NO);
             FBPClearTouched(view);
         }
-#if FBP_DIAG
-        if (gFBPGreyDiag) FBPGreyReport(view, YES);
-#endif
         return;
     }
 
@@ -1249,9 +1115,6 @@ static void FBPApplyView(UIView *view, BOOL active) {
     // Cards and fades that paint onto a sublayer rather than the view or its own
     // layer background. Cheap: most views have no sublayers.
     FBPApplySublayers(view.layer, YES);
-#if FBP_DIAG
-    if (gFBPGreyDiag) FBPGreyReport(view, NO);
-#endif
 }
 
 /// The value to hand the original -setBackgroundColor:. Inactive drops any
@@ -1626,7 +1489,6 @@ static void FBPSweepAppearance(void) {
     }
     FBPNudgeOLEDRelayout();
 
-#if FBP_DIAG
     NSUInteger remaining;
     @synchronized (table) { remaining = table.count; }
     // After a switch to Light everything painted should have come back, so
@@ -1639,9 +1501,6 @@ static void FBPSweepAppearance(void) {
                 stats.visited, stats.deepest, stats.capped,
                 stats.restored, stats.stray);
     }
-#else
-    (void)listed;
-#endif
 }
 
 /// Runs the sweep on a slow repeat for the life of the process, because

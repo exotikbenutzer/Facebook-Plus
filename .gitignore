@@ -6,9 +6,10 @@ packages/
 
 # theos also drops empty object-directory stamps *next to* a subproject when
 # that subproject compiles sources from outside its own directory, which
-# FBPNotifyBridge/src does (it shares src/PluginsInject/ and src/Core/fishhook/
-# with the root tweak). These are build droppings, not source.
+# FBPNotifyBridge/src and FBPShareBridge/src do (they share src/PluginsInject/
+# and src/Core/ with the root tweak). These are build droppings, not source.
 FBPNotifyBridge/src/src/
+FBPShareBridge/src/src/
 
 # ---------------------------------------------------------------------------
 # Packaging artifacts (build.py)
